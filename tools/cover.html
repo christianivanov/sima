@@ -1,0 +1,307 @@
+<!doctype html>
+<!-- La portada, también por código: una escultura de distancias iluminada por una sola vela y pasada por la paleta del juego.
+     Servir la raíz del repositorio y abrir /tools/cover.html (?t=título&s=lema&h=alto) -->
+<meta charset="utf-8" />
+<link href="https://fonts.googleapis.com/css2?family=Jacquard+24&family=Alegreya+Sans:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+  body {
+    margin: 0;
+    background: #050404;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+</style>
+<canvas id="c"></canvas>
+<script id="fs" type="x-shader">#version 300 es
+precision highp float;
+uniform vec2 R; uniform vec4 C[30]; uniform float OX; layout(location=0) out vec4 o; layout(location=1) out vec4 g;
+float md(float a,float b){return a-b*floor(a/b);}
+float h(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+17.1;a*=.5;}return s;}
+float el(vec3 p,vec3 r){float k=length(p/r);return k*(k-1.)/length(p/(r*r));}
+float cap(vec3 p,vec3 a,vec3 b,float r,float s){vec3 q=p-a,d=b-a;float t=clamp(dot(q,d)/dot(d,d),0.,1.);return length(q-d*t)-mix(r,s,t);}
+float su(float a,float b,float k){float x=max(k-abs(a-b),0.)/k;return min(a,b)-x*x*k*.25;}
+float ss(float a,float b,float k){return -su(-a,b,k);}
+mat2 ro(float a){float s=sin(a),c=cos(a);return mat2(c,-s,s,c);}
+const vec3 FL=vec3(.19,-.50,1.10);
+vec2 mn(vec2 a,float d,float m){return d<a.x?vec2(d,m):a;}
+// 1 hueso 2 oro 3 acero 4 paño 5 piedra 6 cera 7 hábito 8 gema 9 brasa del ojo
+vec2 map(vec3 P){
+  vec2 r=vec2(1e3,0.);
+  vec3 p=P-vec3(0,.22,0); p.yz*=ro(-.10); vec3 q=vec3(abs(p.x),p.yz);
+  float B=length(p-vec3(0,.2,0))-1.6;
+  if(B<.3){
+    float d=el(p-vec3(0,.28,-.12),vec3(.66,.60,.74));
+    d=su(d,el(vec3(q.xy*ro(-.30),q.z)-vec3(.17,.245,.45),vec3(.32,.095,.21)),.16);
+    d=su(d,el(p-vec3(0,-.14,.34),vec3(.36,.36,.28)),.16);
+    d=su(d,cap(q,vec3(.27,-.14,.56),vec3(.57,-.03,.10),.085,.06),.09);
+    d=su(d,el(p-vec3(0,-.37,.44),vec3(.25,.14,.20)),.12);
+    d=ss(d,el(q-vec3(.71,.10,.26),vec3(.15,.28,.32)),.12);
+    vec3 e=q-vec3(.235,.045,.66); e.xy*=ro(-.42); d=ss(d,el(e,vec3(.185,.125,.34)),.05);
+    vec3 n=vec3(q.x,p.y+.185,p.z-.70); n.x-=.035; d=ss(d,el(n,vec3(.055+.10*max(0.,-n.y),.125,.2)),.03);
+    d=ss(d,el(q-vec3(.36,-.33,.50),vec3(.10,.12,.14)),.08);
+    // mandíbula caída: la boca de la que sale la luz tragada
+    float j=cap(q,vec3(.52,-.12,.04),vec3(.44,-.60,.14),.075,.085); j=su(j,cap(q,vec3(.44,-.60,.14),vec3(.15,-.83,.50),.085,.095),.08); j=su(j,el(p-vec3(0,-.85,.52),vec3(.19,.10,.12)),.08);
+    d=min(d,j);
+    float a=atan(p.x,p.z-.28); float k=clamp(floor(a/.21+.5),-4.,4.)*.21; vec2 c=vec2(sin(k),cos(k));
+    vec3 t=vec3(p.x-c.x*.245,p.y,p.z-.28-c.y*.30); float w=.030-.006*abs(k); d=su(d,cap(t,vec3(0,-.42,0),vec3(0,-.55-.02*cos(k*9.),-.01),w,w*.6),.02);
+    t=vec3(p.x-c.x*.205,p.y,p.z-.28-c.y*.29); d=su(d,cap(t,vec3(0,-.80,0),vec3(0,-.685,.0),w,w*.55),.02);
+    d+=.010*vn(p.xy*9.+p.z*7.)+.018*smoothstep(.03,.0,abs(vn(p.xy*2.6+p.z*1.7+4.)-.5))*step(.1,p.y);
+    r=mn(r,d,1.);
+    r=mn(r,length(q-vec3(.225,.045,.40))-.052,9.);
+    // corona de quince puntas, una por vela
+    vec3 u=p-vec3(0,.52,-.06); u.yz*=ro(.10); u.xz/=vec2(1.,1.06); float R1=length(u.xz),A=atan(u.x,u.z);
+    float b=max(abs(R1-.69-.02*sin(u.y*20.))-.028,abs(u.y-.03)-.115); b=min(b,length(vec2(R1-.705,u.y+.08))-.035); b=min(b,length(vec2(R1-.705,u.y-.14))-.03);
+    float S=6.2831853/15.,sa=A-S*floor(A/S+.5),id=floor(A/S+.5); vec3 v=vec3(sin(sa)*R1,u.y-.14,cos(sa)*R1-.70); float H=.30+.16*max(0.,cos(A))+.08*step(.5,fract(id*.5)); float tt=clamp(v.y/H,0.,1.);
+    v.z-=.10*tt*tt; b=min(b,max((length(vec2(v.x,v.z*2.2))-.098*(1.-tt)*(1.+.7*sin(tt*3.14))-.006)*.62,max(v.y-H,-v.y-.05))); b=min(b,length(v-vec3(0,H+.01,0))-.034);
+    r=mn(r,b*.8,2.); r=mn(r,length(vec3(sin(sa)*R1,u.y-.03,(cos(sa)*R1-.725)*1.4))-.052,8.);
+  }
+  vec3 s=vec3(abs(P.x),P.yz);
+  // cuello y clavículas
+  if(P.y<.1){ float y=P.y+.55; float k=clamp(floor(y/.13+.5),-4.,1.); r=mn(r,su(el(vec3(P.x,y-k*.13,P.z+.10),vec3(.15,.075,.15)),el(vec3(P.x,y-k*.13,P.z-.08),vec3(.05,.05,.12)),.05),1.);
+    r=mn(r,cap(s,vec3(.10,-.80,.10),vec3(1.05,-.62,.05),.05,.07),1.);
+    for(int i=0;i<3;i++){float f=float(i);vec3 z=P-vec3(0,-.92-.17*f,-.02);float e=length(z.xz/vec2(.62+.09*f,.44))-1.;r=mn(r,(length(vec2(e*.45,z.y+.12*z.z))-.036)*.8,1.);}
+  }
+  // hombreras de láminas con púas
+  { vec3 z=s-vec3(1.42,-.50,-.12); z.xy*=ro(.42); float l=length(z/vec3(.62,.44,.56)); float d=(l-1.)*.42; float b=md(z.y*7.+.3,1.); d+=.035*smoothstep(.0,.9,b)-.02; d=max(d,-z.y-.24); r=mn(r,d*.8,3.);
+    d=length(vec2((length(z.xz/vec2(.60,.545))-1.)*.5,z.y+.20))-.042; r=mn(r,d*.85,2.);
+    for(int i=0;i<4;i++){float a=-.95+.62*float(i);vec3 k=vec3(sin(a)*.42,.33-.10*abs(a),cos(a)*.10);r=mn(r,cap(z,k,k*vec3(1.35,1.,1.)+vec3(sin(a)*.18,.46-.12*abs(a),.03),.062,.004),i==1||i==2?2.:3.);} }
+  // manto
+  { float f=.045*sin(P.x*15.+3.*sin(P.y*3.))+.03*sin(P.x*31.+P.y*4.); float d=el(P-vec3(0,-1.35,-.72),vec3(2.55,1.10,.62))+f; r=mn(r,d*.6,4.);
+    vec3 z=P-vec3(0,-.45,-.55); float c=abs(length(z.xz*vec2(.80,1.))-.78-.35*max(0.,z.y+.2))-.028; c=max(c,max(-z.z*0.-z.y-.6,z.y-.42-.20*abs(P.x)-.03*sin(P.x*22.))); c=max(c,z.z-.12); r=mn(r,c*.55+f*.12,4.); }
+  // brazos y manos agarradas al borde
+  if(P.y<.2&&s.x>1.1){ float d=1e3; d=min(d,cap(s,vec3(1.75,-.78,.0),vec3(2.10,-.60,.72),.075,.06)); d=min(d,cap(s,vec3(1.90,-.86,.0),vec3(2.22,-.68,.72),.06,.05)); d=su(d,el(s-vec3(2.17,-.65,.84),vec3(.17,.09,.12)),.08);
+    for(int i=0;i<4;i++){float f=float(i);float x=1.93+.155*f,y=-.60-.02*abs(f-1.2);vec3 k=vec3(x,y,1.22+.04*sin(f*1.4)),m=vec3(x-.01,y-.10,1.50),n=vec3(x-.015,-1.06-.03*f,1.60),t=vec3(x-.02,-1.27+.02*f,1.53);
+      d=min(d,cap(s,vec3(2.08+.055*f,-.66,.86),k,.042,.036)); d=min(d,length(s-k)-.056); d=min(d,cap(s,k,m,.040,.034)); d=min(d,length(s-m)-.050); d=min(d,cap(s,m,n,.036,.030)); d=min(d,length(s-n)-.040); d=min(d,cap(s,n,t,.032,.004)); }
+    d=min(d,cap(s,vec3(2.02,-.70,.90),vec3(1.74,-.80,1.22),.045,.04)); d=min(d,cap(s,vec3(1.74,-.80,1.22),vec3(1.70,-.98,1.50),.038,.008)); r=mn(r,d,1.); }
+  // el borde de la sima
+  { float bl=.02*step(.0,sin(P.x*3.1))*0.; vec3 z=P-vec3(0,-2.0,-.6); vec3 d=abs(z)-vec3(6.,1.0,2.10); float c=length(max(d,0.))+min(max(d.x,max(d.y,d.z)),0.)-.02; float jx=abs(md(P.x+.45*step(-1.42,P.y),.9)-.45); c+=.018*smoothstep(.03,.0,.45-jx)+.018*smoothstep(.02,.0,abs(P.y+1.42)); c+=.030*fbm(P.xy*vec2(3.,4.)+P.z*3.)-.012; c=min(c,(length(vec2(max(abs(P.y+1.06)-.04,0.),P.z-1.50))-.05)+.02*vn(P.xy*7.)); r=mn(r,c*.8,5.); }
+  // velas
+  if(P.y<-.3&&P.z>.7){ for(int i=0;i<30;i++){vec4 c=C[i]; if(c.w<=0.)continue; vec2 d=abs(vec2(length(P.xz-c.xy),P.y+1.0-c.z*.5))-vec2(c.w,c.z*.5); float e=min(max(d.x,d.y),0.)+length(max(d,0.))-.006; e=min(e,el(P-vec3(c.x,-1.0,c.y),vec3(c.w*2.1,.03,c.w*2.1))); r=mn(r,e,6.);} }
+  // quien baja
+  { vec3 z=P-vec3(0,-1.0,1.28); if(length(z-vec3(0,.2,0))<.6){ float y=clamp(z.y/.36,0.,1.); float a=atan(z.x,z.z); float d=(length(z.xz*vec2(1.,1.25))-mix(.165,.055,pow(y,.75))-.012*sin(a*9.+2.)*(1.-y))*.7; d=max(d,z.y-.37); d=su(d,el(z-vec3(0,.33,0),vec3(.092,.055,.07)),.05); float hd=el(z-vec3(0,.425,-.005),vec3(.058,.072,.062)); hd=su(hd,cap(z,vec3(0,.46,0),vec3(-.008,.525,.03),.035,.006),.03); d=su(d,hd,.02); d=min(d,cap(z,vec3(.07,.32,-.02),vec3(.165,.375,-.15),.026,.020)); r=mn(r,d,7.); r=mn(r,cap(z,vec3(.19,.36,-.18),vec3(.19,.44,-.18),.014,.014),6.); } }
+  return r;
+}
+vec3 nor(vec3 p){vec2 e=vec2(.0016,0);return normalize(vec3(map(p+e.xyy).x-map(p-e.xyy).x,map(p+e.yxy).x-map(p-e.yxy).x,map(p+e.yyx).x-map(p-e.yyx).x));}
+float sh(vec3 p,vec3 l){vec3 d=l-p;float L=length(d);d/=L;float t=.05,r=1.;for(int i=0;i<34;i++){float k=map(p+d*t).x;r=min(r,10.*k/t);t+=clamp(k,.02,.16);if(r<.01||t>L-.10)break;}return clamp(r,0.,1.);}
+vec3 glass(vec2 q){ // rosetón a contraluz y nimbo de quince rayos
+  float r=length(q),a=atan(q.x,q.y); vec3 c=vec3(0);
+  float S=6.2831853/15.,sa=a-S*floor(a/S+.5),id=floor(a/S+.5);
+  vec3 st=mix(vec3(.012,.014,.026),vec3(.035,.04,.065),fbm(q*3.)); vec2 bk=vec2(q.x*2.6+.5*md(floor(q.y*5.),2.),q.y*5.); vec2 f=abs(fract(bk)-.5); st*=.6+.8*h(floor(bk)); st*=smoothstep(.5,.44,f.x)*smoothstep(.5,.42,f.y); c=st;
+  if(r<2.62&&r>1.02){
+    float n=r>2.02?30.:15.; float T=6.2831853/n,b=a-T*floor(a/T+.5),k=floor(a/T+.5)+n*2.; float y=(r-(r>2.02?2.10:1.56))/(r>2.02?.44:.40); float x=b*r/(T*r*.44); float pe=max(abs(x),0.)+max(0.,y>0.?y*y*.9:0.); float in_=smoothstep(1.,.90,pe)*step(-.02,y+ (r>2.02?0.:1.))*step(y,1.);
+    float z=h(vec2(md(k,n),r>2.02?7.:3.)+floor(vec2(x*1.6,y*3.))*.7); vec3 G=z<.34?vec3(.62,.05,.05):z<.62?vec3(.06,.16,.55):z<.84?vec3(.75,.38,.06):vec3(.05,.34,.30); float le=smoothstep(.0,.09,abs(fract(x*1.6+.5*floor(y*3.))-.5))*smoothstep(.0,.10,abs(fract(y*3.)-.5)+.0);
+    c=mix(vec3(.02,.016,.014),G*(.55+.75*vn(q*9.))*(.35+.65*le),in_); if(in_<.5)c=vec3(.10,.055,.022)*(.6+.8*vn(q*14.));
+  }
+  for(int i=0;i<3;i++){float R0=i==0?1.03:i==1?2.02:2.62;float w=i==1?.045:.06;float e=(r-R0)/w;if(abs(e)<1.)c=vec3(.95,.55,.16)*(.18+.75*pow(max(0.,1.-abs(e+.35)),2.))*(.8+.3*step(.5,fract(a*24.)));}
+  float L=md(id,2.)<.5?1.98:1.62; float w=.115*(1.-(r-.55)/(L-.55)); if(r<L&&r>.55&&abs(sa)*r<w){float e=sa*r/w;c=mix(vec3(.40,.17,.035),vec3(1.05,.68,.22),step(e,.0))*(1.15-.42*r)*(.85+.25*vn(q*20.));}
+  return c;
+}
+void main(){
+  vec2 uv=(gl_FragCoord.xy-.5*R)/R.y*4.; uv.x-=OX; vec3 ro_=vec3(0,-.35,6.2),rd=normalize(vec3(uv.x,uv.y,-6.2)); float t=3.5; vec2 m=vec2(0);bool hit=false;
+  for(int i=0;i<150;i++){m=map(ro_+rd*t);if(m.x<.0012*t){hit=true;break;}t+=m.x*.82;if(t>9.6)break;}
+  vec2 bq=vec2(uv.x,uv.y-.35-.62)*1.0; vec3 bg=glass(bq/1.02); bg*=.04+.46*exp(-pow(length(bq)*.50,2.)); bg=bg*mix(1.,1.5,smoothstep(.0,.4,max(bg.r,bg.b))); bg*=smoothstep(-1.5,.4,uv.y);
+  vec3 col=bg; vec3 N=vec3(0,0,1); float id=0.;
+  if(hit){ vec3 p=ro_+rd*t; N=nor(p); id=m.y; vec3 V=-rd; vec3 A; float met=0.;
+    float gr=fbm(p.xy*6.+p.z*4.);
+    if(id<1.5)A=mix(vec3(.50,.36,.20),vec3(.86,.76,.56),smoothstep(.2,.75,gr)); else if(id<2.5){A=vec3(1.,.62,.20);met=1.;} else if(id<3.5){A=vec3(.42,.50,.62);met=1.;} else if(id<4.5)A=vec3(.46,.025,.035)*(.7+.6*gr); else if(id<5.5)A=vec3(.26,.22,.19)*(.5+gr); else if(id<6.5)A=vec3(.85,.72,.48); else if(id<7.5)A=vec3(.20,.10,.32); else if(id<8.5){A=vec3(.75,.03,.05);} else A=vec3(1);
+    float ao=1.; for(int i=1;i<6;i++){float e=.05*float(i)*float(i)*.55;ao-=(e-map(p+N*e).x)*(.55/float(i));} ao=clamp(ao,0.,1.);
+    vec3 L=FL-p; float d2=dot(L,L); L=normalize(L); float dif=max(dot(N,L),0.); float s=dif>0.?sh(p+N*.01,FL):0.; vec3 E=vec3(1.,.56,.22)*dif*s*1.75/(.30+d2*1.15);
+    // las velas del borde: un resplandor ancho desde abajo
+    float up=max(0.,dot(N,normalize(vec3(-p.x*.25,-.75,.75)))); E+=vec3(1.,.42,.12)*up*ao*.20*exp(-max(0.,p.y+1.)*.75);
+    if(p.z>.8)E+=vec3(1.,.45,.14)*ao*.16*smoothstep(-1.5,-.9,p.y)*(id>6.5&&id<7.5?.25:1.);
+    // contraluz frío del rosetón
+    float fr=pow(1.-max(dot(N,V),0.),2.2); vec3 K=vec3(.30,.52,1.)*(fr*1.25*smoothstep(-.15,.7,N.y+.25*abs(N.x))+.05*max(N.y,0.))*ao; E+=K*(met>.5?(id<2.5?.45:1.3):.9);
+    E+=vec3(.022,.028,.055)*ao;
+    // la luz que se ha tragado
+    vec3 g1=vec3(sign(p.x)*.23,.28,.52)-p; E+=vec3(.25,.65,1.)*max(dot(N,normalize(g1)),.15)*.0045/(.008+dot(g1,g1)*3.4);
+    vec3 g2=vec3(0,-.30,.30)-p; if(id<1.5)E+=vec3(1.,.38,.08)*max(dot(N,normalize(g2)),.0)*.13/(.04+dot(g2,g2)*2.6);
+    col=A*E*mix(.45,1.,ao);
+    vec3 Rf=reflect(rd,N); if(met>.5){float y=Rf.y+.12*vn(p.xy*7.);float e=smoothstep(-.10,.06,y)*smoothstep(.75,.10,y);float lo=smoothstep(-.05,-.75,y);bool au=id<2.5; col=A*(E*(au?.62:.42)+(au?vec3(1.35,1.05,.62):vec3(.55,.72,1.))*e*(au?.62:.42)*ao+vec3(1.,.52,.18)*lo*(au?1.15:.95)*ao*exp(-max(0.,p.y+.2)*(au?.12:.45)));}
+    float sp=pow(max(dot(Rf,L),0.),met>.5?22.:14.)*s; col+=vec3(1.,.72,.40)*sp*(met>.5?1.1:id>7.5&&id<8.5?1.2:.22)/(.4+d2);
+    if(id>7.5&&id<8.5)col+=vec3(.5,.02,.03)*fr+vec3(1.,.5,.4)*step(.82,dot(N,normalize(vec3(-.4,.6,.7))));
+    if(id>8.5)col=vec3(1.4,2.6,3.6);
+    if(id>5.5&&id<6.5&&p.z>.7){float k=1e3;for(int i=0;i<30;i++){vec4 c=C[i];if(c.w>0.&&length(p.xz-c.xy)<c.w*1.4)k=min(k,abs(-1.+c.z-p.y));}col=mix(vec3(1.35,.74,.27),vec3(.42,.21,.10),smoothstep(0.,.22,k))*(.55+.55*max(0.,N.z+.35*N.x));if(k>900.)col=vec3(.5,.3,.15);}
+    col=mix(col,bg*.6,smoothstep(6.6,8.6,t)*.45);
+    if(id>4.5&&id<5.5)col*=smoothstep(-2.5,-1.05,p.y)*.8+.03;
+  }
+  // haces que bajan del rosetón
+  vec2 w=uv-vec2(0,.95); float an=atan(w.x,-w.y); float be=smoothstep(.45,.9,vn(vec2(an*7.,2.)))*exp(-abs(an)*.6)*smoothstep(3.2,.6,length(w)); col+=vec3(.05,.085,.15)*be*step(uv.y,1.2)*(hit?.55:.9);
+  col*=1.-.42*smoothstep(1.7,4.1,length(uv*vec2(.95,1.1)-vec2(0,.2))); col=1.-exp(-col*1.75); col=pow(col,vec3(.4545)); col=mix(col,col*col*(3.-2.*col),.62); float lu=dot(col,vec3(.3,.59,.11)); o=vec4(mix(vec3(lu),col,1.16),1.); g=vec4(N*.5+.5,hit?t/12.:1.); }
+</script>
+<script src="../web/palette.js"></script>
+<script>
+  (async () => {
+    const q = new URLSearchParams(location.search),
+      W = 640,
+      H = +(q.get('h') || 640) / 2,
+      cv = document.querySelector('#c'),
+      gl = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('webgl2'),
+      sh = (t, s) => {
+        const a = gl.createShader(t);
+        gl.shaderSource(a, s);
+        gl.compileShader(a);
+        if (!gl.getShaderParameter(a, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(a));
+        return a;
+      },
+      P = gl.createProgram();
+    gl.attachShader(P, sh(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}'));
+    gl.attachShader(P, sh(gl.FRAGMENT_SHADER, document.querySelector('#fs').textContent));
+    gl.linkProgram(P);
+    gl.useProgram(P);
+    // velas a los dos lados, más altas y juntas hacia las manos: catorce encendidas; la quince la llevas tú
+    let sd = 11;
+    const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647),
+      C = [];
+    for (const k of [-1, 1])
+      for (let i = 0; i < 7; i++) C.push([k * (0.46 + i * 0.185 + rnd() * 0.06), 1.12 + rnd() * 0.3, 0.09 + rnd() * 0.16 + (i === 3 || i === 5 ? 0.12 : 0), 0.03 + rnd() * 0.016]);
+    const data = new Float32Array(120);
+    C.forEach((c, i) => data.set(c, i * 4));
+    gl.uniform4fv(gl.getUniformLocation(P, 'C'), data);
+    gl.uniform2f(gl.getUniformLocation(P, 'R'), W, H);
+    gl.uniform1f(gl.getUniformLocation(P, 'OX'), +(q.get('ox') || 0));
+    const fb = gl.createFramebuffer(),
+      tx = [0, 1].map((i) => {
+        const t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, H);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0);
+        return t;
+      });
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.enable(gl.SCISSOR_TEST);
+    // por baldosas, para no acaparar la gráfica
+    for (let y = 0; y < H; y += 40)
+      for (let x = 0; x < W; x += 80) {
+        gl.scissor(x, y, 80, 40);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.finish();
+        await 0;
+      }
+    const rd = (i) => {
+        const a = new Uint8Array(W * H * 4);
+        gl.readBuffer(gl.COLOR_ATTACHMENT0 + i);
+        gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, a);
+        return a;
+      },
+      col = rd(0),
+      nrm = rd(1),
+      c = Object.assign(document.createElement('canvas'), { width: W, height: H }),
+      g = c.getContext('2d'),
+      im = g.createImageData(W, H);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const s = ((H - 1 - y) * W + x) * 4,
+          d = (y * W + x) * 4,
+          z = nrm[s + 3];
+        // tinta donde la profundidad salta: el trazo va por fuera de la figura
+        let ink = 1;
+        for (const o of [4, -4, W * 4, -W * 4]) if (z - (nrm[s + o + 3] ?? z) > 5) ink = 0.1;
+        for (let k = 0; k < 3; k++) im.data[d + k] = col[s + k] * ink;
+        im.data[d + 3] = 255;
+      }
+    g.putImageData(im, 0, 0);
+    // llamas, resplandores y pavesas
+    const pr = (x, y, z) => {
+        const k = 6.2 / (6.2 - z);
+        return [W / 2 + (x * k + +(q.get('ox') || 0)) * (H / 4), H / 2 - (y + 0.35) * k * (H / 4)];
+      },
+      glow = (x, y, r, c, a) => {
+        const f = g.createRadialGradient(x, y, 0, x, y, r);
+        f.addColorStop(0, c);
+        f.addColorStop(1, c.slice(0, 7) + '00');
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = a;
+        g.fillStyle = f;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'source-over';
+      },
+      flame = (x, y, s) => {
+        x = Math.round(x);
+        y = Math.round(y);
+        glow(x, y - s, s * 7, '#c2541a', 0.55);
+        for (const [f, w, h] of [
+          ['#c2541a', s * 0.62, s * 2.3],
+          ['#f0902a', s * 0.46, s * 1.8],
+          ['#ffd98a', s * 0.28, s * 1.2],
+          ['#fffbe6', s * 0.14, s * 0.7],
+        ]) {
+          g.fillStyle = f;
+          for (let i = 0; i <= h; i++) {
+            const t = i / h,
+              q = Math.max(0.5, w * Math.sin(Math.PI * Math.min(1, 0.32 + t * 0.68)) * (1.15 - t * 0.5));
+            g.fillRect(Math.round(x - q + t * t * s * 0.25), y - i, Math.max(1, Math.round(q * 2)), 1);
+          }
+        }
+      };
+    for (const [x, z, h] of C) flame(...pr(x, -1 + h + 0.005, z), 4.2);
+    const f = pr(0.19, -0.545, 1.1);
+    glow(...f, 80, '#a8481a', 0.34);
+    glow(...f, 22, '#ffb45a', 0.6);
+    flame(...f, 5.4);
+    for (const k of [-1, 1]) {
+      const e = pr(k * 0.226, 0.262, 0.42);
+      glow(...e, 13, '#1f66c4', 0.5);
+      glow(...e, 4, '#dff4ff', 1);
+    }
+    for (let i = 0; i < 150; i++) {
+      const x = rnd() * W,
+        y = H * (0.02 + 0.8 * rnd()),
+        s = rnd();
+      g.fillStyle = s > 0.86 ? '#ffd98a' : s > 0.4 ? '#f07c1c' : '#8a3a14';
+      g.globalAlpha = 0.35 + 0.65 * rnd();
+      g.fillRect(x | 0, y | 0, 1 + (s > 0.9), 1 + (s > 0.72) + (s > 0.93));
+    }
+    g.globalAlpha = 1;
+    g.putImageData(PAL.quantize(g.getImageData(0, 0, W, H), 13), 0, 0);
+    cv.width = W * 2;
+    cv.height = H * 2;
+    const b = cv.getContext('2d');
+    b.imageSmoothingEnabled = false;
+    b.drawImage(c, 0, 0, W * 2, H * 2);
+    await Promise.all(['240px "Jacquard 24"', '500 26px "Alegreya Sans"'].map((x) => document.fonts.load(x)));
+    // título en relieve sobre la piedra
+    const T = q.get('t') ?? 'Sima',
+      S = +(q.get('f') || 240),
+      u = S / 24,
+      X = W + +(q.get('tx') || 0),
+      Y = H * 2 - +(q.get('ty') || 58);
+    b.textAlign = 'center';
+    b.font = `${S}px "Jacquard 24"`;
+    const lay = (c, x, y) => {
+      b.fillStyle = c;
+      b.fillText(T, X + x, Y + y);
+    };
+    if (T) {
+      b.filter = 'blur(26px)';
+      lay('#050404', 0, 0);
+      lay('#050404', 0, 0);
+      b.filter = 'none';
+      const o = u * 0.55;
+      for (const [x, y] of [[-o, 0], [o, 0], [0, -o], [0, u * 1.7], [-o, u * 1.2], [o, u * 1.2]]) lay('#050404', x, y);
+      lay('#45240c', 0, u * 1.15);
+      lay('#b0681c', 0, u * 0.6);
+      const m = b.createLinearGradient(0, Y - S * 0.6, 0, Y + 6);
+      for (const [k, c] of [[0, '#fff1c4'], [0.42, '#f8cd72'], [0.43, '#d28a2b'], [0.7, '#f8cd72'], [1, '#fee9ab']]) m.addColorStop(k, c);
+      lay(m, 0, 0);
+    }
+    if (q.get('s')) {
+      b.font = '500 25px "Alegreya Sans"';
+      b.shadowColor = '#000';
+      b.shadowBlur = 10;
+      b.fillStyle = '#f1e4c8';
+      for (let i = 0; i < 3; i++) b.fillText(q.get('s'), X, H * 2 - 18);
+    }
+    if (q.get('o')) fetch('/' + q.get('o') + '.txt', { method: 'POST', body: 'ok' });
+  })().catch((e) => {
+    document.title = 'fallo';
+    const o = new URLSearchParams(location.search).get('o');
+    if (o) fetch('/' + o + '.txt', { method: 'POST', body: String(e.stack || e) });
+  });
+</script>

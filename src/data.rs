@@ -113,6 +113,10 @@ pub struct Item {
     pub val: f32,
     pub mods: Vec<(u8, f32)>,
     pub nm: u32,
+    /// Atributo lacrado, que sobrevive a reforjar; -1 si no hay
+    pub seal: i8,
+    /// Veces que se ha dorado: cada una sale más cara
+    pub wax: u8,
 }
 // ranuras: 0 arma 1 casco 2 armadura 3 guantes 4 botas 5 amuleto 6 anillo 7 anillo
 /// (atributo, base, exponencial, máscara de ranuras [arma casco armad guantes botas amul anillo], peso)
@@ -221,7 +225,7 @@ pub fn make_item(slot: Option<u8>, rar: u8, il: u32, uid: u32, r: &mut Rng) -> I
         uniq = r.i(NUNIQ) as i32;
         slot = UNIQ[uniq as usize].0;
     }
-    let mut it = Item { uid, slot, base: r.i(3) as u8, rar, ilvl: il, uniq, cor: false, val: 0., mods: vec![], nm: r.u() };
+    let mut it = Item { uid, slot, base: r.i(3) as u8, rar, ilvl: il, uniq, cor: false, val: 0., mods: vec![], nm: r.u(), seal: -1, wax: 0 };
     it.val = base_val(slot, il, r);
     if uniq >= 0 {
         for m in UNIQ[uniq as usize].1 {

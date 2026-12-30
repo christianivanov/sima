@@ -23,19 +23,33 @@ const UI = (() => {
   const get = (k) => k && (k[0] === 'e' ? D.equip[+k.slice(1)] : D.bag[+k.slice(1)]);
   const pct = (v) => `<span class="${v >= 0 ? 'good' : 'bad'}">${v >= 0 ? '+' : '−'}${TXT.num(Math.abs(v) * 100, 1)}%</span>`;
   // atributo con el rango en que podía salir y lo cerca que quedó del máximo
-  const roll = (m) => {
+  const roll = (m, k, i) => {
     const q = m[3] > m[2] ? Math.max(0, Math.min(1, (m[1] - m[2]) / (m[3] - m[2]))) : 1,
       d = m[1] < 10 ? 1 : 0,
       top = m[1] > m[3] * 1.001 ? 'x' : q > 0.92 ? 'p' : '';
-    return `<li class="rl ${top}"><span>${TXT.stat(m[0], m[1])}</span>${m[3] > m[2] ? `<small>${TXT.num(m[2], d)}–${TXT.num(m[3], d)}</small><i style="--q:${q}"></i>` : ''}</li>`;
+    return `<li class="rl ${top}"><span>${TXT.stat(m[0], m[1])}</span>${m[3] > m[2] ? `<small>${TXT.num(m[2], d)}–${TXT.num(m[3], d)}</small><i style="--q:${q}"></i>` : ''}${i ? bench(m, k, i, q) : ''}</li>`;
+  };
+  // el banco de trabajo: cada atributo se toca por separado
+  let sub = -1;
+  const bench = (m, k, i, q) => {
+    if (i.cor || !i.rar || (i.u >= 0 && k < 3) || m[3] <= m[2]) return '';
+    const poor = (n) => (D.embers < i.cc[n] ? 'disabled' : ''),
+      cost = (n) => (i.cc[n] ? `<em>${TXT.num(i.cc[n])}</em>` : ''),
+      seal = i.seal === k;
+    if (sub !== k) return `<button class="tool ${seal ? 'on' : ''}" data-sub="${k}" aria-label="${TXT.bench}">${seal ? TXT.sealed : '⋯'}</button>`;
+    const fit = D.vot.map(([s, v], n) => [s, v, n]).filter(([s]) => !i.mods.some((x, n) => n !== k && x[0] === s));
+    return `<button class="tool on" data-sub="-1" aria-label="${TXT.close}">×</button><div class="bench">
+      <button class="b" data-craft="8" data-p="${k}" ${q > 0.999 ? 'disabled' : poor(8)}>${TXT.polish[0]} ${cost(8)}<small>${TXT.polish[1]}</small></button>
+      <button class="b" data-craft="5" data-p="${k}" ${poor(5)}>${seal ? TXT.unseal : TXT.seal[0]} ${cost(5)}<small>${TXT.seal[1]}</small></button>
+      ${sel[0] === 'b' ? `<button class="b" data-craft="6" data-p="${k}" ${D.vot.length > 7 ? 'disabled' : poor(6)}>${TXT.votive[0]} ${cost(6)}<small>${TXT.votive[1]}</small></button>` : ''}
+      ${fit.map(([s, v, n]) => `<button class="b vo" data-craft="7" data-p="${n * 16 + k}" ${poor(7)}>${TXT.graft(TXT.stat(s, 0).replace(/[+−-]?0([.,]0+)?\s*%?\s*/, '').trim(), Math.round(v * 100))} ${cost(7)}</button>`).join('')}</div>`;
   };
   function detail() {
     const i = get(sel);
     if (!i)
       return `<div class="detail"><p class="hint" style="margin:0">${TXT.gearHint}</p></div>`;
     const bag = sel[0] === 'b',
-      q = 1 + i.il * 0.1,
-      c = [8, 14, 26, 20].map((x) => Math.ceil(x * q)),
+      c = i.cc,
       own = !bag
         ? `<div class="cmp"><div>${TXT.carries[0](TXT.num(i.ad * 100, 1))}</div><div>${TXT.carries[1](TXT.num(i.ae * 100, 1))}</div></div>`
         : `<div class="cmp"><div>${TXT.swap[0]} ${pct(i.dd)}</div><div>${TXT.swap[1]} ${pct(i.de)}</div></div>`;
@@ -55,7 +69,7 @@ const UI = (() => {
           .join(
             '',
           )}<button class="b" data-craft="4" ${D.tears ? '' : 'disabled'} style="color:var(--r5)">${TXT.corrupt[0]}<small>${TXT.corrupt[1]}</small></button></div>`;
-    return `<div class="detail s" style="--c:${RC[i.rar]}"><button class="cl" data-act="none" aria-label="${TXT.closeDetail}">${TXT.ico('x')}</button><div class="big-it">${ART.img(ART.itemKey(i))}</div><h3>${TXT.item(i)}</h3><div class="t">${TXT.slots[i.slot]} · ${TXT.rarity[i.rar]} · ${TXT.fromFloor(i.il)}</div>${own}<ul>${i.slot < 5 ? `<li>${TXT.baseVal(TXT.num(i.val, i.val < 10 ? 1 : 0), i.slot)}</li>` : ''}${i.slot === 0 ? `<li>${TXT.implicit[i.base]}</li>` : ''}${i.slot > 4 && i.base === 1 ? `<li>${TXT.implicitRes}</li>` : ''}${i.mods.map(roll).join('')}${i.u >= 0 ? `<li class="fx">${TXT.uq[i.u][1]}</li>` : ''}</ul>${i.u >= 0 ? `<p class="lore">${TXT.uqLore[i.u]}</p>` : ''}<div class="acts">${bag ? `<button class="b p" data-act="equip">${TXT.equip}</button><button class="b" data-act="melt">${TXT.melt(TXT.num(i.v))}</button>` : `<button class="b" data-act="unequip" ${D.bag.length >= 30 ? 'disabled' : ''}>${TXT.unequip}</button>`}</div>${msg ? `<p class="good" style="margin:10px 0 0;font-weight:700">${msg}</p>` : ''}${cr}</div>`;
+    return `<div class="detail s" style="--c:${RC[i.rar]}"><button class="cl" data-act="none" aria-label="${TXT.closeDetail}">${TXT.ico('x')}</button><div class="big-it">${ART.img(ART.itemKey(i))}</div><h3>${TXT.item(i)}</h3><div class="t">${TXT.slots[i.slot]} · ${TXT.rarity[i.rar]} · ${TXT.fromFloor(i.il)}</div>${own}<ul>${i.slot < 5 ? `<li>${TXT.baseVal(TXT.num(i.val, i.val < 10 ? 1 : 0), i.slot)}</li>` : ''}${i.slot === 0 ? `<li>${TXT.implicit[i.base]}</li>` : ''}${i.slot > 4 && i.base === 1 ? `<li>${TXT.implicitRes}</li>` : ''}${i.mods.map((m, k) => roll(m, k, i)).join('')}${i.u >= 0 ? `<li class="fx">${TXT.uq[i.u][1]}</li>` : ''}</ul>${i.u >= 0 ? `<p class="lore">${TXT.uqLore[i.u]}</p>` : ''}<div class="acts">${bag ? `<button class="b p" data-act="equip">${TXT.equip}</button><button class="b" data-act="melt">${TXT.melt(TXT.num(i.v))}</button>` : `<button class="b" data-act="unequip" ${D.bag.length >= 30 ? 'disabled' : ''}>${TXT.unequip}</button>`}</div>${msg ? `<p class="good" style="margin:10px 0 0;font-weight:700">${msg}</p>` : ''}${cr}</div>`;
   }
   const cash = () =>
     `<div class="cash"><div style="color:var(--r3)">${TXT.num(D.embers)} <span>${TXT.embers}</span></div><div style="color:var(--r5)">${D.tears} <span>${TXT.tears(D.tears)}</span></div></div>`;
@@ -145,7 +159,7 @@ const UI = (() => {
       `<div class="row"><span>${t}</span><select id="v-${k}">${TXT.vol.map((n, i) => `<option value="${i}" ${(o[k] === true ? 2 : +o[k]) === i ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`;
     return `<div class="body"><div class="wrap" style="max-width:620px"><div class="row"><span>${TXT.oLang}</span><select id="lng">${Object.keys(LANG)
       .map((k) => `<option value="${k}" ${TXT.lang === k ? 'selected' : ''}>${LANG[k].name}</option>`)
-      .join('')}</select></div>${sw('auto', ...TXT.oAuto)}<div class="row"><span>${TXT.oFilter[0]}<small>${TXT.oFilter[1]}</small></span><select id="fil">${TXT.filters.map((t, i) => `<option value="${i}" ${D.filter === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${vol('mus', TXT.oMusic)}${vol('sfx', TXT.oSfx)}${sw('shake', TXT.oShake)}<div class="row"><span>${TXT.oBri[0]}<small>${TXT.oBri[1]}</small></span><select id="bri">${TXT.bris.map((t, i) => `<option value="${i}" ${o.bri === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div class="row"><span>${TXT.oQua[0]}<small>${TXT.oQua[1]}</small></span><select id="qua">${TXT.quas.map((t, i) => `<option value="${i}" ${o.q === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      .join('')}</select></div>${sw('auto', ...TXT.oAuto)}<div class="row"><span>${TXT.oFilter[0]}<small>${TXT.oFilter[1]}</small></span><select id="fil">${TXT.filters.map((t, i) => `<option value="${i}" ${D.filter === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${vol('mus', TXT.oMusic)}${vol('sfx', TXT.oSfx)}${sw('bars', ...TXT.oBars)}${sw('shake', TXT.oShake)}<div class="row"><span>${TXT.oBri[0]}<small>${TXT.oBri[1]}</small></span><select id="bri">${TXT.bris.map((t, i) => `<option value="${i}" ${o.bri === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div class="row"><span>${TXT.oQua[0]}<small>${TXT.oQua[1]}</small></span><select id="qua">${TXT.quas.map((t, i) => `<option value="${i}" ${o.q === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="row"><span>${TXT.oTravel[0]}<small>${TXT.oTravel[1](D.best)}</small></span><span style="display:flex;gap:8px"><input id="dep" type="number" inputmode="numeric" min="1" max="${D.best}" value="${D.depth}" aria-label="${TXT.aFloor}"><button class="b" data-act="go">${TXT.go}</button></span></div><div class="row"><span>${TXT.oReset[0]}<small>${TXT.oReset[1](D.nodes)}</small></span><button class="b" data-act="reset" ${D.nodes && D.embers >= D.nodes * 5 ? '' : 'disabled'}>${TXT.num(D.nodes * 5)} ${TXT.embers}</button></div>
       <div class="row" style="display:block"><span>${TXT.oSave[0]}<small>${TXT.oSave[1]}</small></span><textarea id="code" aria-label="${TXT.aSave}" spellcheck="false">${hooks.code()}</textarea><div class="acts"><button class="b" data-act="copy">${TXT.copy}</button><button class="b" data-act="load">${TXT.loadCode}</button></div></div>
       <div class="row"><span>${TXT.oQuit[0]}<small>${TXT.oQuit[1]}</small></span><button class="b" data-act="quit">${TXT.quit}</button></div>
@@ -495,6 +509,7 @@ const UI = (() => {
       }
       if (d.it) {
         sel = d.it;
+        sub = -1;
         return draw();
       }
       if (d.pick) {
@@ -518,11 +533,17 @@ const UI = (() => {
         return draw();
       }
       if (d.craft) {
-        const r = call('craft', sel[0] === 'b' ? 1 : 0, i, +d.craft);
+        const r = call('craft', sel[0] === 'b' ? 1 : 0, i, +d.craft, +d.p || 0);
+        if (r === 6) sel = null;
+        if (r >= 6) sub = -1;
         if (r) {
-          SND.play(r === 5 ? 21 : r > 1 ? 15 : 14, 0.7);
-          msg = TXT.corruptR[r] || '';
+          SND.play(r === 5 && +d.craft === 4 ? 21 : r > 1 ? 15 : 14, 0.7);
+          msg = (+d.craft === 4 && TXT.corruptR[r]) || (r === 6 && TXT.votiveDone) || '';
         }
+        return draw();
+      }
+      if (d.sub) {
+        sub = +d.sub;
         return draw();
       }
       if (d.sw) {

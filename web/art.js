@@ -803,8 +803,8 @@ const ART = (() => {
     } else dab(g, 4, 4, 4, 255);
     return lightUp(mirror(q), ramp, { k: 3.4, amb: 0.14 });
   }
-  function ring(size, ramp = 'gold') {
-    // corona de acanto con calavera arriba, para los orbes
+  // corona de acanto; la de los orbes lleva una calavera arriba
+  function ring(size, ramp = 'gold', bare) {
     const [h, g] = heightmap(size, size),
       c = size / 2,
       R = size * 0.42;
@@ -821,10 +821,170 @@ const ART = (() => {
       dab(g, c + Math.cos(a) * R, c + Math.sin(a) * R, size * 0.062, 255);
     }
     const r = lightUp(h, ramp, { k: 4, amb: 0.12 });
+    if (bare) return r;
     const sk = spr('skull', { size: Math.round(size * 0.3), scale: size * 0.72, cy: -0.02, yaw: 0, pitch: 0.05, tint: [0.62, 0.55, 0.42] });
     ctx(sk).putImageData(PAL.quantize(ctx(sk).getImageData(0, 0, sk.width, sk.width), 10), 0, 0);
     ctx(r).drawImage(sk, Math.round(c - sk.width / 2), 0);
     return r;
+  }
+  // ── medallones del menú: cada panel es un objeto esculpido con su nimbo, no un símbolo
+  const navs = {};
+  function medallion(k) {
+    if (navs[k]) return navs[k];
+    const S = 60,
+      c = paint(
+        S,
+        (g) => {
+          back(g, S, ...{ gear: ['#6a4218', '#1f130a'], gems: ['#1f4a78', '#0a1626'], tree: ['#5a1a1c', '#1c0a0a'], opts: ['#24504a', '#0b1a18'] }[k], 0.5, 0.42);
+          nimbus(g, 30, 29, 23, 15, Math.PI);
+          const put = (sp, x = 0, y = 0) => {
+              g.globalAlpha = 0.65;
+              g.filter = 'brightness(0)';
+              g.drawImage(sp, x + 2, y + 3);
+              g.filter = 'none';
+              g.globalAlpha = 1;
+              g.drawImage(sp, x, y);
+            },
+            poly = (f, ...p) => {
+              g.fillStyle = f;
+              g.beginPath();
+              for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+              g.fill();
+            },
+            box = (f, x, y, w, h) => {
+              g.fillStyle = f;
+              g.fillRect(x, y, w, h);
+            };
+          if (k === 'gear') put(raster(MODELS.item(2, 1, -1), { size: S, scale: 43, cy: 0.5, yaw: -0.4, pitch: 0.12, tint: [0.62, 0.6, 0.62], warm: [1.7, 1.35, 1] }));
+          else if (k === 'gems') {
+            // talla rosa: tabla, corona y pabellón, con la luz entrando por la izquierda
+            poly('#050404', 14, 26, 21, 14, 39, 14, 46, 26, 30, 48);
+            poly('#b2ddf2', 16, 25, 22, 16, 26, 25);
+            poly('#e9f6ff', 22, 16, 30, 16, 26, 25);
+            poly('#74b4dc', 30, 16, 38, 16, 34, 25, 26, 25);
+            poly('#4a8cc4', 38, 16, 44, 25, 34, 25);
+            poly('#74b4dc', 16, 26, 26, 26, 30, 45);
+            poly('#4a8cc4', 26, 26, 34, 26, 30, 45);
+            poly('#2a5a94', 34, 26, 44, 26, 30, 45);
+            box('#fff', 23, 18, 2, 2);
+            box('#fff', 20, 22, 1, 1);
+            for (const [x, y] of [[13, 25], [45, 25], [29, 46]]) {
+              box('#8a4c15', x - 1, y - 1, 5, 5);
+              box('#f8cd72', x, y, 3, 2);
+            }
+          } else if (k === 'tree') {
+            // un tríptico abierto: tres arcos dorados y la vela del centro
+            for (const [x, y, w, h, a, b] of [[12, 24, 10, 20, '#2a5a94', '#74b4dc'], [38, 24, 10, 20, '#2a5a94', '#74b4dc'], [22, 14, 16, 31, '#7a1518', '#c23a30']]) {
+              g.fillStyle = '#050404';
+              g.beginPath();
+              g.moveTo(x - 2, y + h + 2);
+              g.lineTo(x - 2, y + 3);
+              g.lineTo(x + w / 2, y - 5);
+              g.lineTo(x + w + 2, y + 3);
+              g.lineTo(x + w + 2, y + h + 2);
+              g.fill();
+              poly('#d28a2b', x - 1, y + h + 1, x - 1, y + 3, x + w / 2, y - 3, x + w + 1, y + 3, x + w + 1, y + h + 1);
+              poly('#f8cd72', x - 1, y + 3, x + w / 2, y - 3, x + w / 2, y - 1, x, y + 4);
+              poly(a, x + 1, y + h - 1, x + 1, y + 5, x + w / 2, y, x + w - 1, y + 5, x + w - 1, y + h - 1);
+              poly(b, x + 1, y + h - 1, x + 1, y + 5, x + w / 2, y, x + w / 2 - 1, y + h - 1);
+            }
+            box('#d3b684', 28, 30, 4, 13);
+            box('#fee9ab', 28, 30, 4, 3);
+            glow(g, 30, 25, 11, '#f07c1c', 0.9);
+            poly('#ffab3a', 27, 28, 30, 18, 33, 28);
+            box('#fff1c4', 29, 24, 2, 4);
+            for (const x of [16, 42]) for (const y of [30, 35, 40]) box('#f8cd72', x, y, 2, 2);
+          } else {
+            // la rueda de un reloj de sacristía
+            const cog = (r, f) => {
+              g.fillStyle = f;
+              g.beginPath();
+              for (let i = 0; i < 64; i++) {
+                const a = (i / 64) * TAU,
+                  q = r + (i % 8 < 4 ? 4 : 0);
+                g.lineTo(30 + Math.cos(a) * q, 30 + Math.sin(a) * q);
+              }
+              g.fill();
+            };
+            cog(17, '#050404');
+            cog(15, '#8a4c15');
+            g.translate(-1, -1);
+            cog(14, '#d28a2b');
+            g.translate(1, 1);
+            for (const [r, f] of [[12, '#f8cd72'], [11, '#8a4c15'], [10, '#14100d']]) {
+              g.fillStyle = f;
+              g.beginPath();
+              g.arc(30, 30, r, 0, TAU);
+              g.fill();
+            }
+            for (let i = 0; i < 6; i++) {
+              const a = (i / 6) * TAU + 0.3;
+              g.strokeStyle = i % 2 ? '#8a4c15' : '#d28a2b';
+              g.lineWidth = 2;
+              g.beginPath();
+              g.moveTo(30, 30);
+              g.lineTo(30 + Math.cos(a) * 11, 30 + Math.sin(a) * 11);
+              g.stroke();
+            }
+            box('#8a4c15', 26, 26, 8, 8);
+            box('#fee9ab', 27, 27, 5, 4);
+          }
+        },
+        12,
+      ),
+      m = cv(S),
+      g = ctx(m);
+    g.beginPath();
+    g.arc(30, 30, 26, 0, TAU);
+    g.clip();
+    g.drawImage(c, 0, 0);
+    const o = cv(S),
+      q = ctx(o);
+    q.drawImage(m, 0, 0);
+    q.drawImage(ring(S, 'gold', 1), 0, 0);
+    return (navs[k] = `<img class="px" alt="" draggable="false" src="${o.toDataURL()}">`);
+  }
+  // ── predela: el cuadro de mando. Un hilo dorado, seis hornacinas y nada más: lo que manda es la escena
+  const PRED = { w: 360, h: 62, cell: [71, 102, 133, 227, 258, 289] };
+  function predella(c) {
+    const { w, h, cell } = PRED,
+      [m, g] = heightmap(w, h);
+    for (let x = 50; x <= 310; x++) dab(g, x, 58.5, 1.5, 175); // raíl de experiencia
+    for (const k of [-1, 1]) {
+      const X = (x) => 180 + k * x,
+        out = k > 0 ? 0 : Math.PI;
+      leaf(g, X(118), 55, 13, k > 0 ? -1.1 : 4.24, 215);
+      leaf(g, X(26), 58, 13, k > 0 ? out - 0.25 : out + 0.25, 215);
+      dab(g, X(24), 58, 2.6, 255);
+    }
+    for (const x of cell) {
+      for (let y = 36; y < 54; y++) for (const q of [-1, 1]) dab(g, x + q * 13.5, y, 1.3, 190);
+      for (let i = 0; i <= 30; i++) {
+        const a = Math.PI + (i * Math.PI) / 30;
+        dab(g, x + Math.cos(a) * 13.5, 36 + Math.sin(a) * 13, 1.3, 200);
+      }
+      dab(g, x, 22.5, 2.3, 255);
+    }
+    c.width = w;
+    c.height = h;
+    const q = ctx(c);
+    // hueco de cada hornacina: sombra, y una cruz donde aún no hay nada
+    for (const x of cell)
+      for (let j = 0; j < 31; j++)
+        for (let i = 0; i < 26; i++) {
+          const dx = i + 0.5 - 13,
+            dy = 13 - j - 0.5;
+          if (dy > 0 && Math.hypot(dx, dy) > 13) continue;
+          const cr = (Math.abs(dx) < 1 && j > 10 && j < 23) || (Math.abs(dx) < 4 && j > 13 && j < 16),
+            p = RAMP.dim[cr ? 4 : j > 24 ? 2 : 1];
+          q.fillStyle = `rgba(${p},${cr ? 1 : 0.82})`;
+          q.fillRect(x - 13 + i, 23 + j, 1, 1);
+        }
+    q.drawImage(lightUp(m, 'gold', { k: 3.2, amb: 0.16 }), 0, 0);
+    for (const x of cell) {
+      q.fillStyle = '#c4342c';
+      q.fillRect(x - 1, 22, 2, 2);
+    }
   }
   // ── tenebrario: triángulo de quince velas
   const TN = { w: 60, h: 54, pos: [] };
@@ -1349,7 +1509,9 @@ const ART = (() => {
     put('fr-dim', frame(34, 'dim', 26));
     put('fr-thin', frame(16, 'gold', 6));
     put('fr-iron', frame(16, 'dim', 6));
+    put('fr-ring', ring(40, 'gold', 1));
+    put('fr-ringb', ring(60, 'gold', 1));
     put('tile', retablo().tile);
   }
-  return { nimbus, door, raster, icon, url, img, itemKey, frame, ring, orb, tenebrario, retablo, install, cover, RAMP, cv, ctx, glow, spr };
+  return { PRED, predella, medallion, nimbus, door, raster, icon, url, img, itemKey, frame, ring, orb, tenebrario, retablo, install, cover, RAMP, cv, ctx, glow, spr };
 })();

@@ -50,7 +50,7 @@ pub extern "C" fn input(mx: f32, my: f32, ax: f32, ay: f32, mode: f32, btn: u32)
         g.btn = btn;
     }
 }
-/// 0..31 mallas, 32 fx, 33 suelo, 34 luces, 35 textos, 36 sonidos, 37 eventos, 38 barras, 39 etiquetas, 40 hud, 41 temporal, 42 ondas
+/// 0..31 mallas, 32 fx, 33 suelo, 34 luces, 35 textos, 36 sonidos, 37 eventos, 38 barras, 39 etiquetas, 40 hud, 41 temporal, 42 ondas, 43 ráfagas de partículas
 #[no_mangle]
 pub extern "C" fn buf(k: usize) -> *const f32 {
     let g = g();
@@ -66,6 +66,7 @@ pub extern "C" fn buf(k: usize) -> *const f32 {
         39 => g.labels.as_ptr(),
         40 => g.hud.as_ptr(),
         42 => g.wv.as_ptr(),
+        43 => g.em.as_ptr(),
         _ => unsafe { FB.as_ptr() },
     }
 }
@@ -84,6 +85,7 @@ pub extern "C" fn len(k: usize) -> usize {
         39 => g.labels.len(),
         40 => NHUD,
         42 => g.wv.len(),
+        43 => g.em.len(),
         _ => unsafe { FB.len() },
     }
 }
@@ -92,6 +94,7 @@ pub extern "C" fn flush() {
     let g = g();
     g.snd.clear();
     g.ev.clear();
+    g.em.clear();
 }
 #[no_mangle]
 pub extern "C" fn wall_ptr() -> *const u8 {
@@ -121,10 +124,6 @@ pub extern "C" fn load() -> u32 {
         }
         None => 0,
     }
-}
-#[no_mangle]
-pub extern "C" fn quality(p: usize) {
-    g().maxpart = p;
 }
 #[no_mangle]
 pub extern "C" fn equip(i: usize, second: u32) {
@@ -167,8 +166,34 @@ pub extern "C" fn set_filter(r: u32) {
     g().filter = r as u8;
 }
 #[no_mangle]
-pub extern "C" fn craft(bag: u32, i: usize, k: u32) -> i32 {
-    g().craft(bag != 0, i, k as u8)
+pub extern "C" fn craft(bag: u32, i: usize, k: u32, p: usize) -> i32 {
+    if k > 4 {
+        g().bench(bag != 0, i, k as u8, p)
+    } else {
+        g().craft(bag != 0, i, k as u8)
+    }
+}
+/// Dónde deja la gráfica su medida de la luz: origen x, y, lado y 32×32 luminancias.
+#[no_mangle]
+pub extern "C" fn lux_ptr() -> *mut f32 {
+    g().luxb.as_mut_ptr()
+}
+#[no_mangle]
+pub extern "C" fn prologue() {
+    g().prologue()
+}
+#[no_mangle]
+pub extern "C" fn skip() {
+    g().skip()
+}
+#[no_mangle]
+pub extern "C" fn vigil_pick(k: usize) {
+    g().vigil_pick(k)
+}
+/// Lleva a una planta con un premio concreto (solo pruebas).
+#[no_mangle]
+pub extern "C" fn goto(d: u32, reward: u32) {
+    g().enter(d, 0, reward as u8)
 }
 #[no_mangle]
 pub extern "C" fn set_skill(slot: usize, sk: i32) {
@@ -410,5 +435,113 @@ mod tests {
         let s = g.save();
         assert_eq!(Game::load(&s).unwrap().save(), s);
         assert!(Game::load("basura").is_none());
+    }
+
+    #[test]
+    fn the_bench_keeps_what_it_promises() {
+        let mut g = Game::new(0, 5);
+        g.embers = 1e9;
+        let mut it = g.gen_item(2, 20);
+        it.cor = false;
+        g.bag = vec![it.clone(), it];
+        // dorar siempre sube y nunca pasa del techo
+        let hi = data::mod_range(&g.bag[0], 0).1;
+        let mut last = g.bag[0].mods[0].1;
+        while g.bench(true, 0, 8, 0) > 0 {
+            assert!(g.bag[0].mods[0].1 > last && g.bag[0].mods[0].1 <= hi);
+            last = g.bag[0].mods[0].1;
+        }
+        assert!(last >= hi * 0.999);
+        // lo lacrado sobrevive a rehacer
+        assert!(g.bench(true, 0, 5, 0) > 0);
+        let kept = g.bag[0].mods[0];
+        for _ in 0..20 {
+            g.craft(true, 0, 1);
+            assert_eq!(g.bag[0].mods[0], kept);
+            assert!(g.bag[0].mods[1..].iter().all(|m| m.0 != kept.0));
+        }
+        // un exvoto consume el objeto y se guarda con la partida
+        assert_eq!(g.bench(true, 1, 6, 1), 6);
+        assert_eq!((g.bag.len(), g.votives.len()), (1, 1));
+        let h = Game::load(&g.save()).unwrap();
+        assert_eq!((h.votives.len(), h.bag[0].seal, h.bag[0].wax), (1, g.bag[0].seal, g.bag[0].wax));
+    }
+    #[test]
+    fn a_vigil_ends_at_dawn_with_loot() {
+        let mut g = Game::new(0, 9);
+        g.enter(7, 0, 4);
+        g.bot = true;
+        let mut most = 0;
+        for _ in 0..60 * 95 {
+            g.hp = g.d.life;
+            g.dead = false;
+            g.step(1. / 60.);
+            most = most.max(g.en.len());
+            if !g.vig.on {
+                break;
+            }
+        }
+        for _ in 0..30 {
+            g.step(1. / 60.);
+        }
+        assert!(!g.vig.on && g.portal && g.en.is_empty(), "vigilia {} enemigos {}", g.vig.t, g.en.len());
+        assert!(most > 14, "horda de {most}");
+        assert!(g.vig.have.iter().sum::<u8>() >= 5);
+    }
+    #[test]
+    fn floors_never_run_out() {
+        for d in [101, 404, 1003, 5002, 25_001, 1_000_001] {
+            let mut g = Game::new(1, d as u64);
+            g.enter(d, 0b111, 0);
+            assert!(g.en.len() > 5);
+            g.bot = true;
+            for _ in 0..240 {
+                g.hp = g.d.life;
+                g.step(1. / 60.);
+            }
+            assert!(g.hud.iter().all(|x| x.is_finite()), "planta {d}");
+            assert!(g.en.iter().all(|e| e.hp.is_finite() && e.x.is_finite()));
+            assert!(g.doors.iter().all(|q| q.depth > d) && g.doors.len() == 3);
+        }
+    }
+
+    /// Cada habilidad, en cada clase, en una vigilia entera y en un jefe: nada puede tumbar el núcleo.
+    #[test]
+    fn every_skill_survives_a_vigil_and_a_boss() {
+        let hs: Vec<_> = (0..11)
+            .map(|sk| {
+                std::thread::spawn(move || {
+                    for (d, reward) in [(7, 4), (17, 4), (10, 0), (20, 0)] {
+                        let mut g = Game::new((sk % 3) as u8, 31 + sk as u64);
+                        g.enter(d, 0, reward);
+                        g.bot = true;
+                        g.slots[0].0 = sk;
+                        g.recalc();
+                        for i in 0..60 * 100 {
+                            g.hp = g.d.life;
+                            g.mana = g.d.mana;
+                            g.dead = false;
+                            if i % 900 == 0 {
+                                g.souls = 15.;
+                            }
+                            g.step(1. / 60.);
+                        }
+                    }
+                })
+            })
+            .collect();
+        for h in hs {
+            h.join().unwrap();
+        }
+    }
+
+    /// Una partida guardada antes de que existieran el lacre y los exvotos.
+    #[test]
+    fn old_saves_still_load() {
+        let old = "1 2 77 1 0 0 12 12 0 0 0 0 0 0 7 0 0 0 0 0 0 1 0 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 10 13 -1 -1 -1 -1 6 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 1 6 0 1 2 12 -1 0 22.092413 281065564 5 10 28.42557 31 5.543938 12 27.776087 34 16.629042 23 3.767497 0 0 0 0 1 5 5 0 2 12 -1 0 0 2141383110 3 0 27.767262 11 14.774766 2 17.267828 1 7 6 1 2 12 -1 0 0 2083812094 5 13 10.675279 22 0.48496085 0 39.477432 10 14.210855 5 13.48385 0 3 2 6 1 2 12 -1 0 0 1538698531 5 24 4.0080514 14 21.840923 25 4.788118 2 18.119884 31 4.6101384 3 6 2 2 12 -1 0 0 415440251 4 28 11.487349 31 4.949723 9 17.330755 26 2.9494076 4 0 1 2 12 -1 0 21.197159 2932339669 5 6 20.55899 34 26.71765 10 27.189047 31 6.3408847 12 33.491646 1 0 0";
+        let g = Game::load(old).unwrap();
+        assert_eq!((g.depth, g.bag.len(), g.votives.len()), (12, 3, 0));
+        assert!(g.bag.iter().chain(g.equip.iter().flatten()).all(|i| i.seal == -1 && i.wax == 0 && i.mods.len() <= 6));
+        assert!(g.d.life > 100.);
     }
 }

@@ -11,14 +11,17 @@
     };
   let w;
   try {
-    const b = Uint8Array.from(atob(window.SIMA_WASM), (c) => c.charCodeAt(0));
-    w = (await WebAssembly.instantiate(b, {})).instance.exports;
+    // se compila mientras se descarga; si el servidor no declara bien el tipo, se compila después
+    const r = fetch('sima.wasm');
+    w = (await WebAssembly.instantiateStreaming(r, {}).catch(async () => WebAssembly.instantiate(await (await GFX.fetch('sima.wasm')).arrayBuffer(), {}))).instance.exports;
   } catch (e) {
     console.error(e);
     return fail(TXT.eWasm);
   }
   try {
-    if (!GFX.init(cv)) return fail(TXT.eGl);
+    const d = await GFX.init(cv);
+    if (!d) return fail(TXT.eGl);
+    d.lost.then(lost);
   } catch (e) {
     console.error(e);
     return fail(TXT.eGfx + e.message.slice(0, 160));
@@ -48,14 +51,14 @@
     },
   };
   const opt = Object.assign(
-    { auto: matchMedia('(pointer:coarse)').matches, sfx: true, mus: true, shake: true, q: 0, bri: 1 },
+    { auto: matchMedia('(pointer:coarse)').matches, sfx: true, mus: true, shake: true, bars: matchMedia('(pointer:coarse)').matches, q: 0, bri: 1 },
     JSON.parse(LS.get('opt') || '{}'),
   );
   const optset = () => {
     LS.set('opt', JSON.stringify(opt));
     for (const k of ['sfx', 'mus']) SND.set(k, [0, 0.5, 1, 1.6][opt[k] === true ? 2 : +opt[k]]);
     tier = opt.q === 2 ? 3 : 0;
-    w.quality(tier ? 900 : 1800);
+    GFX.tune(opt.q === 3, opt.q === 2);
     size();
   };
   let mode = 'title',
@@ -76,13 +79,14 @@
     slowN = 0,
     frames = 0,
     acc = 0;
+  ART.predella($('#pred'));
   const setTouch = (t) => document.body.classList.toggle('touch', t);
   setTouch(matchMedia('(pointer:coarse)').matches);
   function size() {
     const tc = document.body.classList.contains('touch');
     for (const [id, a, b] of [
-      ['#olife', 66, 78],
-      ['#omana', 48, 78],
+      ['#olife', 66, 52],
+      ['#omana', 48, 52],
     ])
       if ($(id).width !== (tc ? a : b)) $(id).width = $(id).height = tc ? a : b;
     VW = innerWidth;
@@ -90,12 +94,16 @@
     dpr = devicePixelRatio || 1;
     // tamaño del píxel del juego, siempre entero en píxeles físicos para que no baile
     const base = document.body.classList.contains('touch') ? 1.4 : Math.max(1.6, VH / 420);
-    const n = Math.max(1, Math.round(dpr * base * [1, 0.75, 1.35][opt.q]) + (tier > 3 ? 1 : 0));
+    const n = Math.max(1, Math.round(dpr * base * [1, 0.75, 1.35, 0.75][opt.q]) + (tier > 3 ? 1 : 0));
     GFX.resize(VW, VH, dpr, n);
     const d = Math.min(devicePixelRatio || 1, 2);
     ov.width = VW * d;
     ov.height = VH * d;
     g2.setTransform(d, 0, 0, d, 0, 0);
+    // la talla se escala a saltos: cada píxel suyo ocupa siempre un número entero de píxeles físicos
+    const st = 1 / (2 * dpr),
+      z = Math.min(1.5, (VW - 8) / 720, Math.max(0.75, VH / 800));
+    $('#deck').style.setProperty('--z', Math.max(st, Math.round(z / st) * st * 720 > VW ? Math.floor(z / st) * st : Math.round(z / st) * st));
   }
   addEventListener('resize', size);
 
@@ -105,13 +113,17 @@
     btn = {},
     aim = { on: false, x: 0, y: 0 };
   let stick = null;
-  const canPlay = () => mode === 'play' && !UI.isOpen && $('#doors').hidden && $('#dead').hidden;
+  const canPlay = () => mode === 'play' && !offer && !F(40)[50] && !UI.isOpen && $('#doors').hidden && $('#dead').hidden;
   addEventListener('keydown', (e) => {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     const k = e.code;
     if (e.code === 'F2') {
       e.preventDefault();
       GFX.debug();
+    }
+    if (offer && /^(Digit|Numpad)[1-3]$/.test(k)) {
+      boon(+k.slice(-1) - 1);
+      return;
     }
     if (mode === 'play' && !e.repeat) {
       const t = { KeyI: 'gear', KeyC: 'gear', KeyG: 'gems', KeyP: 'tree', KeyT: 'tree' }[k];
@@ -249,9 +261,8 @@
     b.addEventListener('pointerup', u);
     b.addEventListener('pointercancel', u);
   });
-  const ICN = { gear: 'bag', gems: 'gem', tree: 'star', opts: 'gear' };
   document.querySelectorAll('#nav button').forEach((b) => {
-    b.innerHTML = ART.img(ICN[b.dataset.p]);
+    b.innerHTML = ART.medallion(b.dataset.p);
     b.onclick = () => openP(b.dataset.p);
   });
   const openP = (t) => {
@@ -377,7 +388,8 @@
     while (e.children.length > 4) e.firstElementChild.remove();
     setTimeout(() => d.remove(), 2850);
   };
-  let hudN = 0;
+  let hudN = 0,
+    busy = 0;
   function hud(h, t) {
     hudN++;
     if (hudN % 3 === 1) {
@@ -457,6 +469,9 @@
         .join(' · '),
     );
     if (hudN % 8 === 1) minimap(h);
+    // fuera de combate y con todo lleno, el cuadro de mando se retira
+    if (h[39] > 0 || h[0] < h[1] * 0.98) busy = t;
+    $('#deck').classList.toggle('calm', t - busy > 4);
     if (!h[20]) stay = false;
     $('#enter').hidden = !(h[20] && canPlay());
   }
@@ -490,6 +505,28 @@
         g2.fillStyle = '#ffe08a';
         g2.fillText(n, X, Y - 6);
       }
+    }
+    if (opt.bars && !h[19] && !h[50]) {
+      // vida y maná encima del personaje, para no apartar la vista del combate
+      const [x, y] = GFX.project(h[17], 1.95, h[18]),
+        W = 56,
+        X = Math.round(x * VW - W / 2),
+        Y = Math.round(y * VH - 12),
+        bar = (o, k, H, a, b) => {
+          const q = Math.round(W * Math.max(0, Math.min(1, k)));
+          g2.fillStyle = '#160b05';
+          g2.fillRect(X - 2, Y + o - 2, W + 4, H + 4);
+          g2.fillStyle = '#050404';
+          g2.fillRect(X, Y + o, W, H);
+          g2.fillStyle = a;
+          g2.fillRect(X, Y + o, q, H);
+          g2.fillStyle = b;
+          g2.fillRect(X, Y + o, q, Math.ceil(H / 3));
+        };
+      g2.fillStyle = '#8a4c15';
+      g2.fillRect(X - 3, Y - 3, W + 6, 15);
+      bar(0, h[0] / h[1], 5, h[29] ? '#71499a' : '#a01e1f', h[29] ? '#b48ad6' : '#e0573f');
+      bar(7, h[2] / h[3], 2, '#4a8cc4', '#b2ddf2');
     }
     const L = F(39),
       bx = [];
@@ -531,13 +568,13 @@
         [x, y] = GFX.project(T[i], T[i + 2], T[i + 1]),
         a = Math.min(1, (0.8 - t) * 3),
         pop = k === 1 ? 1 + Math.max(0, 0.18 - t) * 4 : 1;
-      const s = (k === 1 ? 25 : k > 5 ? 23 : k === 2 ? 21 : 17) * pop;
+      const s = (k === 1 ? 25 : k === 9 ? 19 : k > 5 ? 23 : k === 2 ? 21 : 17) * pop;
       g2.globalAlpha = a;
       g2.font = `${Math.round(s * 1.35)}px "Jacquard 12",serif`;
-      const tx = k === 7 ? TXT.perfect : k === 6 ? TXT.broken : k === 5 ? TXT.dodged : (k === 3 || k === 4 ? '+' : '') + TXT.num(T[i + 3]);
+      const tx = k === 8 ? TXT.ambush : k === 7 ? TXT.perfect : k === 6 ? TXT.broken : k === 5 ? TXT.dodged : (k === 3 || k === 4 ? '+' : '') + TXT.num(T[i + 3]);
       g2.fillStyle = '#000';
       g2.fillText(tx, x * VW + 1.5, y * VH + 1.5);
-      g2.fillStyle = ['#fff6e6', '#ffd23f', '#ff5a5f', '#7dff9a', '#ff9a5a', '#cfd8ff', '#ffb35a', '#bfe9ff'][k];
+      g2.fillStyle = ['#fff6e6', '#ffd23f', '#ff5a5f', '#7dff9a', '#ff9a5a', '#cfd8ff', '#ffb35a', '#bfe9ff', '#9fc4ff', '#ffc65a'][k];
       g2.fillText(tx, x * VW, y * VH);
     }
     g2.globalAlpha = 1;
@@ -566,6 +603,7 @@
   function events() {
     const S = F(36).slice(),
       E = F(37).slice();
+    GFX.spawn(F(43));
     w.flush();
     if (mode !== 'play') return;
     for (let i = 0; i < S.length; i += 4) SND.play(S[i], S[i + 1], S[i + 2], S[i + 3]);
@@ -591,9 +629,12 @@
       else if (k === 3) toast(...TXT.tPurged, '', 1);
       else if (k === 4) toast(...TXT.tFull, '#ff7a7a');
       else if (k === 5) {
-        toast(TXT.tBoss[0], TXT.bossEnd[(F(40)[6] / 5 - 1) % 4], RC[2], 1);
+        if (!F(40)[50]) toast(TXT.tBoss[0], TXT.bossEnd[(F(40)[6] / 5 - 1) % 4], RC[2], 1);
         toast(TXT.tBoss[1], '');
       } else if (k === 6) toast(TXT.buffs[a][0], TXT.buffs[a][1], RC[4], 1);
+      else if (k === 16) toast(TXT.tPyre[0], TXT.tPyre[1](a), '#ff9a5a');
+      else if (k === 17) toast(...TXT.tDawn, '#f8cd72', 1);
+      else if ((k === 7 || k === 12) && F(40)[50]) continue;
       else if (k === 7) toast(TXT.boss(F(40)[6], a - 8), TXT.bossQ[a - 8][0], '#ff6b70', 1);
       else if (k === 12) toast(TXT.boss(F(40)[6], a - 8).split(',')[0], TXT.bossQ[a - 8][1], '#ff6b70', 1);
       else if (k === 10) toast(TXT.tDark[0], TXT.tDark[1](a), '#a9c6d8', 1);
@@ -615,6 +656,98 @@
     if (re) U = data();
   }
 
+  // ── cinemáticas: el núcleo mueve la cámara y los cuerpos; aquí van las bandas y las palabras
+  const CI = $('#cine');
+  let shown = '';
+  function scene(h) {
+    const k = h[50],
+      t = h[51],
+      d = h[6];
+    document.body.classList.toggle('cine', !!k);
+    if (!k) {
+      if (shown) CI.firstElementChild.innerHTML = shown = '';
+      return;
+    }
+    const z = Math.floor((d - 1) / 5),
+      b = (d / 5 - 1) % 4,
+      name = k < 3 ? TXT.boss(d, h[14] - 8).split(',') : null;
+    let a = '',
+      c = '';
+    if (k === 1 && t > 1.7) [a, c] = [TXT.boss(d, h[14] - 8), TXT.bossQ[b][0]];
+    else if (k === 2 && t > 0.5) [a, c] = [name[0], TXT.bossQ[b][1]];
+    else if (k === 3 && t > 0.7) [a, c] = [TXT.tBoss[0], TXT.bossEnd[b]];
+    else if (k === 4) {
+      const L = TXT.zone[z % 5],
+        i = Math.min(L.length - 1, Math.floor(t / (h[52] / L.length)));
+      [a, c] = [i ? '' : TXT.biomes[h[24]], L[i]];
+    }
+    const s = a + c;
+    if (s !== shown) {
+      shown = s;
+      const e = CI.querySelector('div');
+      e.innerHTML = '';
+      if (s) {
+        const p = document.createElement('p');
+        if (a) {
+          const q = document.createElement('b');
+          q.textContent = a;
+          p.append(q);
+        }
+        p.append(c);
+        e.append(p);
+      }
+    }
+  }
+  const skip = () => {
+    if (mode !== 'play' || !F(40)[50] || F(40)[51] < 0.35) return false;
+    w.skip();
+    return true;
+  };
+  for (const e of ['keydown', 'pointerdown'])
+    addEventListener(
+      e,
+      (v) => {
+        if (v.repeat || UI.isOpen || !skip()) return;
+        v.stopPropagation();
+        v.preventDefault();
+      },
+      true,
+    );
+
+  // ── la vigilia: el reloj, los braseros que quedan y las tres gracias a elegir
+  const BO = $('#boons'),
+    BI = ['u10', 's1', 's2', 'u17', 'u9', 'flask', 'u15', 'u7'],
+    BC = ['#ff7a35', '#a58bff', '#6fc6ff', '#ff6b78', '#e6c98a', '#7dff9a', '#f8cd72', '#e2d6c2'];
+  let offer = false;
+  function vigil(h) {
+    const v = $('#vig'),
+      n = Math.ceil(h[54]);
+    v.hidden = !(n > 0);
+    if (n > 0) {
+      put(v.children[0], TXT.vigil);
+      put(v.children[1], `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`);
+      v.children[2].style.setProperty('--n', Math.max(0, 6 - Math.ceil(Math.max(0, 90 - h[54] - 8) / 14)));
+    }
+    if (!!h[53] === offer) return;
+    offer = !!h[53];
+    BO.hidden = !offer;
+    if (!offer) return;
+    release();
+    U = data();
+    BO.innerHTML = `<h2>${TXT.boonHead}</h2><div>${U.cards
+      .map((c, i) => `<button data-boon="${i}" style="--c:${BC[c]}">${ART.img(BI[c])}<b>${TXT.boons[c][0]}${U.boons[c] ? ' ' + 'I'.repeat(Math.min(U.boons[c] + 1, 3)) + (U.boons[c] > 2 ? '+' : '') : ''}</b><span>${TXT.boons[c][1]}</span><kbd>${i + 1}</kbd></button>`)
+      .join('')}</div>`;
+    SND.play(35, 0.5);
+  }
+  const boon = (i) => {
+    if (!offer) return;
+    w.vigil_pick(i);
+  };
+  BO.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-boon]');
+    if (b) boon(+b.dataset.boon);
+  });
+
   // ── partida
   function save() {
     if (mode === 'play') {
@@ -630,10 +763,22 @@
     ver = -1;
     U = data();
     save();
-    const h = F(40);
     w.step(0.001);
-    const d = F(40)[6];
+    const h = F(40),
+      d = h[6];
     $('#toast').innerHTML = '';
+    // al estrenar una zona, la cámara la presenta; volver a pasar por ella ya no
+    const zone = d % 5 === 1 ? Math.floor(d / 5) : -1;
+    if (zone >= 0 && !(+LS.get('zone') > zone)) {
+      LS.set('zone', zone + 1);
+      w.prologue();
+      if (d === 1) setTimeout(() => toast(document.body.classList.contains('touch') ? TXT.tMoveTouch : TXT.tMoveKeys, TXT.tGoal), 9600);
+      return;
+    }
+    if (h[54] > 0) {
+      toast(TXT.vigil, TXT.tVigil, '#f8cd72', 1);
+      return;
+    }
     toast(TXT.floor(d), d % 5 === 0 ? TXT.tBig : TXT.place[Math.floor((d - 1) / 5) % 5][(d * 3 + Math.floor(d / 25)) % 4], '', 1);
     if (d === 1 && U.kills === 0)
       setTimeout(
@@ -730,6 +875,7 @@
         $('#new').textContent = TXT.freshSure;
         return;
       }
+      LS.set('zone', 0);
       w.new_game(cls, (Math.random() * 4e9) >>> 0, 0);
       begin();
     };
@@ -814,13 +960,13 @@
       const h = F(40);
     },
   });
-  cv.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault();
+  function lost(i) {
+    if (i.reason === 'destroyed') return;
     save();
     $('#err').hidden = false;
     $('#err').innerHTML = `<div><p>${TXT.eLost[0]}</p><button class="big">${TXT.eLost[1]}</button></div>`;
     $('#err button').onclick = () => location.reload();
-  });
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       save();
@@ -848,7 +994,7 @@
           if (++slowN >= 2) {
             // se va soltando lastre por orden: reflejos, refresco de la luz, sombras y, lo último, resolución
             tier++;
-            w.quality(tier > 2 ? 900 : 1500);
+            if (tier === 3) GFX.tune(false, true);
             size();
             slowN = 0;
           }
@@ -879,16 +1025,22 @@
       GFX.setMap(new Uint8Array(w.memory.buffer, w.wall_ptr(), 4096).slice(), h[24]);
     }
     fade = Math.min(1, fade + dt * 1.6);
-    if (mode === 'play') zoomT = h[13] >= 0 && VW < VH ? 1.15 : 1;
+    if (mode === 'play') zoomT = h[50] ? (h[50] === 4 ? 1.12 : 0.74) : h[54] > 0 ? 1.12 : h[13] >= 0 && VW < VH ? 1.15 : 1;
     zoom += (zoomT - zoom) * Math.min(1, dt * 3);
     if (UI.isOpen && !document.body.classList.contains('peek')) {
       SND.tick(0, false, h[24]);
       return;
     }
-    GFX.render(F, time, h, { shake: opt.shake ? h[16] : 0, zoom, fade, tier, bri: [0.92, 1.12, 1.5][opt.bri] });
+    GFX.render(F, time, h, { shake: opt.shake ? h[16] : 0, zoom, fade, tier, dt, calm: !opt.shake, bri: [0.92, 1.12, 1.5][opt.bri] });
     overlay(h);
     if (mode === 'play') {
       hud(h, time);
+      scene(h);
+      vigil(h);
+      if (h[55] > 0.9 && !LS.get('veil')) {
+        LS.set('veil', 1);
+        toast(...TXT.tVeil, '#9fc4ff', 1);
+      }
       saveT += dt;
       if (saveT > 10) save();
     }
@@ -900,6 +1052,7 @@
       dt,
     });
   }
+  GFX.gauge((x, y, s, a) => new Float32Array(w.memory.buffer, w.lux_ptr(), 3 + 1024).set([x, y, s, ...a]));
   const start = (d) => {
     if (d?.save) {
       hot = d.save;

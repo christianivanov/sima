@@ -4,6 +4,9 @@ use crate::map::*;
 use crate::rng::*;
 use std::fmt::Write;
 
+#[path = "rites.rs"]
+mod rites;
+pub use rites::{Cine, Vigil, LUX, VIGIL};
 #[derive(Clone, Copy, Default)]
 pub struct Hit {
     pub d: [f32; 4],
@@ -178,20 +181,6 @@ struct Shade {
     cd: f32,
     born: f32,
 }
-struct Part {
-    x: f32,
-    y: f32,
-    z: f32,
-    vx: f32,
-    vy: f32,
-    vz: f32,
-    t: f32,
-    life: f32,
-    size: f32,
-    c: [f32; 3],
-    kind: u8,
-    g: f32,
-}
 struct Corpse {
     mesh: usize,
     x: f32,
@@ -325,7 +314,22 @@ pub struct Game {
     pub en: Vec<Enemy>,
     pr: Vec<Proj>,
     zo: Vec<Zone>,
-    pa: Vec<Part>,
+    pub cine: Cine,
+    pub vig: Vigil,
+    /// Lectura de la luz que hace la gráfica: origen, lado y rejilla
+    pub luxb: Vec<f32>,
+    /// Cuánto te oculta la penumbra (0..1)
+    pub veil: f32,
+    /// Atributos guardados en cera: cuál y a qué altura de su rango
+    pub votives: Vec<(u8, f32)>,
+    crack: f32,
+    crackt: f32,
+    crackn: u32,
+    last_el: [f32; 3],
+    /// Última habilidad lanzada, para saber qué gesto dibujar
+    last: u8,
+    /// Ráfagas de partículas pendientes: 16 valores cada una
+    pub em: Vec<f32>,
     co: Vec<Corpse>,
     bo: Vec<Bolt>,
     ri: Vec<Ring>,
@@ -355,7 +359,6 @@ pub struct Game {
     bgoal: (f32, f32),
     grid: Vec<i32>,
     next: Vec<i32>,
-    pub maxpart: usize,
     // búferes para el render
     pub mesh: Vec<Vec<f32>>,
     pub fx: Vec<f32>,
@@ -396,10 +399,74 @@ pub struct Game {
     kick: (f32, f32),
 }
 pub const NMESH: usize = 32;
-pub const NHUD: usize = 56;
+pub const NHUD: usize = 60;
 /// Margen en el que una pulsación adelantada se guarda y se cumple en cuanto se puede.
 const BUFFER: f32 = 0.2;
 
+/// Qué pose toca: tipo, tiempo (de 1 a 2 se prepara, de 1 a 0 golpea y se recupera), altura y giro.
+fn pose(e: &Enemy) -> (f32, f32, f32, f32) {
+    // tandas de golpes: uno en `t0` y luego cada `dt`, `n` en total
+    let beat = |t0: f32, dt: f32, n: f32| {
+        let u = (e.t - t0) / dt;
+        if u < 0. {
+            return 1. + (1. + u * dt / t0).clamp(0., 1.);
+        }
+        let (k, f) = (u.floor(), u.fract());
+        if k >= n {
+            0.
+        } else if f < 0.5 || k >= n - 1. {
+            1. - f * 1.6
+        } else {
+            1.01 + (f - 0.5) * 1.98
+        }
+    };
+    let hold = |a: f32, b: f32| if e.t < b { 1. + (e.t / a).clamp(0.01, 1.) } else { (1. - (e.t - b) * 4.).max(0.) };
+    if e.born < 1. {
+        return (6., 2. - e.born.max(0.), 0., 0.);
+    }
+    if e.brkt > 0. {
+        return (7., (e.brkt * 4.).min(1.), 0., 0.);
+    }
+    if e.ty < 8 {
+        let k = match (e.ty, e.st) {
+            (_, 4) => 4.,
+            (4, _) => 1.,
+            (2, _) => 10.,
+            (3 | 7, _) => 3.,
+            (5, _) => 5.,
+            (1, _) => 2.,
+            _ => 0.,
+        };
+        let a = match e.st {
+            4 if e.t >= 0.65 => 0.6,
+            1..=4 => 1. + e.atk.clamp(0.01, 1.),
+            6 => 1. + (e.t / 0.72).clamp(0.01, 1.),
+            _ => e.atk,
+        };
+        return (k, a, 0., 0.);
+    }
+    if e.st == 0 {
+        let a = 1.8 - e.cd; // el aviso tarda 0,45 s en estallar: ese es el tiempo de cargar el brazo
+        return (1., if a < 0.45 { 1. + (a / 0.45).max(0.) } else { (1. - (a - 0.45) * 2.4).max(0.) }, 0., 0.);
+    }
+    match e.pat {
+        7 => (5., beat(0.7, 1.25, 3.), 0., 0.),
+        0 => (3., beat(0.5, 0.6, 3.), 0., 0.),
+        1 => (2., hold(0.4, 2.95), 0.25 * (e.t * 4.).min(1.), e.t * 8.),
+        2 if e.t < 1. => {
+            let f = ((e.t - 0.22) / 0.78).max(0.);
+            (4., if f <= 0. { 1. + (e.t / 0.22).max(0.01) } else { 0.5 }, (f * 3.1416).sin().max(0.) * 2.6, 0.)
+        }
+        2 => (4., (1. - (e.t - 1.) * 2.2).max(0.), 0., 0.),
+        3 => (1., beat(0.25, 0.55, 3.), 0., 0.),
+        4 => (5., beat(0.6, 1., 1.), 0., 0.),
+        5 => (3., hold(0.3, 2.), 0.12, 0.),
+        _ => {
+            let f = e.t % 0.95;
+            (2., if e.t > 2.85 { 0. } else if f < 0.45 { 1.01 + f * 2.2 } else { 1. - (f - 0.45) * 1.2 }, 0., 0.)
+        }
+    }
+}
 impl Game {
     pub fn new(class: u8, seed: u64) -> Self {
         let mut g = Game {
@@ -457,7 +524,17 @@ impl Game {
             en: vec![],
             pr: vec![],
             zo: vec![],
-            pa: vec![],
+            em: vec![],
+            last: 0,
+            cine: Cine::default(),
+            vig: Vigil::default(),
+            luxb: vec![0.; 3 + LUX * LUX],
+            veil: 0.,
+            votives: vec![],
+            crack: 0.,
+            crackt: 0.,
+            crackn: 0,
+            last_el: [1.; 3],
             co: vec![],
             bo: vec![],
             ri: vec![],
@@ -487,7 +564,6 @@ impl Game {
             bgoal: (0., 0.),
             grid: vec![-1; N * N],
             next: vec![],
-            maxpart: 1800,
             mesh: (0..NMESH).map(|_| vec![]).collect(),
             fx: vec![],
             gr: vec![],
@@ -793,14 +869,21 @@ impl Game {
         self.boss = depth % 5 == 0;
         let mut r =
             Rng::new(self.seed ^ (depth as u64).wrapping_mul(0xA24B_AED4_963E_E407) ^ (mods as u64) << 40 ^ (self.kills as u64) << 20);
-        self.map.generate(depth, self.boss, &mut r);
+        let vigil = reward == 4 && !self.boss;
+        self.map.generate(depth, self.boss || vigil, &mut r);
+        self.cine = Cine::default();
+        self.vig = Vigil::default();
+        self.luxb[2] = 0.;
+        self.veil = 0.;
+        self.crack = 0.;
+        self.crackt = 2.;
         self.x = self.map.spawn.0;
         self.y = self.map.spawn.1;
         self.cam = (self.x, self.y);
         self.en.clear();
         self.pr.clear();
         self.zo.clear();
-        self.pa.clear();
+        self.em.clear();
         self.co.clear();
         self.bo.clear();
         self.ri.clear();
@@ -832,7 +915,7 @@ impl Game {
         if self.boss {
             let k = ((depth / 5 - 1) % 4) as u8;
             self.spawn(8 + k, 32.5, 27.0, 3, 0, false);
-        } else {
+        } else if !vigil {
             let packs = ((13. + (depth as f32 * 0.25).min(7.)) * if self.on(3) { 1.45 } else { 1. }) as i32;
             let mut spots: Vec<(f32, f32)> = vec![self.map.exit];
             let mut tr = 0;
@@ -901,6 +984,13 @@ impl Game {
             }
         }
         self.total = self.en.len().max(1) as u32;
+        if vigil {
+            self.vigil_begin();
+        }
+        // la primera planta empieza con velas de sobra: apagarlas es lo que hace distinto a este juego
+        if depth == 1 && self.kills == 0 && !self.bot {
+            self.souls = 6.;
+        }
         self.roll_doors(&mut r);
         self.map.bfs(self.x as i32, self.y as i32);
         self.sound(23, 0.6, 0.);
@@ -930,6 +1020,10 @@ impl Game {
         self.doors.push(Door { depth: d + 1, mods: nm(1 + e.min(4), r), reward: rw[1] });
         let deep = if !bossn && (d + 2) % 5 != 0 && d > 2 && r.p(0.5) { 2 } else { 1 };
         self.doors.push(Door { depth: d + deep, mods: nm(3 + e.min(4), r), reward: if r.p(0.4) { 3 } else { rw[2] } });
+        // cada cinco plantas, una de las puertas lleva a la vigilia
+        if d % 5 == 2 {
+            self.doors[1].reward = 4;
+        }
     }
     pub fn spawn(&mut self, ty: u8, x: f32, y: f32, rar: u8, mods: u32, minion: bool) {
         let d = self.depth;
@@ -1020,34 +1114,15 @@ impl Game {
             self.nums.push([x + j, y, 1.3, v, k, 0.]);
         }
     }
+    /// Pide una ráfaga: las partículas nacen, vuelan y mueren en la gráfica.
     fn burst(&mut self, x: f32, y: f32, z: f32, n: i32, c: [f32; 3], sp: f32, kind: u8, size: f32, life: f32) {
-        for _ in 0..n {
-            if self.pa.len() >= self.maxpart {
-                return;
-            }
-            let a = self.r.r(0., 6.283);
-            let v = sp * self.r.r(0.25, 1.0);
-            let up = self.r.r(0.1, 1.) * sp * 0.75;
-            let l = life * self.r.r(0.6, 1.3);
-            let sz = size * self.r.r(0.6, 1.3);
-            self.pa.push(Part {
-                x,
-                y,
-                z,
-                vx: a.cos() * v,
-                vy: a.sin() * v,
-                vz: up,
-                t: 0.,
-                life: l,
-                size: sz,
-                c,
-                kind,
-                g: match kind {
-                    0 | 4 => -1.0,
-                    3 => -0.8,
-                    _ => 12.,
-                },
-            });
+        self.jet(x, y, z, n, c, sp, kind, size, life, [0.; 3], 0.);
+    }
+    /// Igual, pero empujada en una dirección; `cone` va de 0 (todos lados) a 1 (chorro recto).
+    #[allow(clippy::too_many_arguments)]
+    fn jet(&mut self, x: f32, y: f32, z: f32, n: i32, c: [f32; 3], sp: f32, kind: u8, size: f32, life: f32, d: [f32; 3], cone: f32) {
+        if self.em.len() < 16 * 200 {
+            self.em.extend([x, z, y, n as f32, c[0], c[1], c[2], sp, kind as f32, size, life, 0., d[0], d[2], d[1], cone]);
         }
     }
     fn ring(&mut self, x: f32, y: f32, r: f32, life: f32, c: [f32; 3], kind: u8, a: f32) {
@@ -1156,9 +1231,13 @@ impl Game {
         let crit = self.r.f() * 100. < h.crit;
         let status = self.r.f() * 100. < h.status || crit;
         let bossy = self.en[i].rar == 3;
+        let (ex, ey) = (self.en[i].x, self.en[i].y);
+        let exposed = self.exposed(ex, ey);
+        let ambush = !self.en[i].awake && self.veil > 0.5;
+        let grace = self.boon_dmg() * if exposed { 1.25 } else { 1. } * if ambush { 2.5 } else { 1. };
         let pb = self.buff[0] > 0.;
         let e = &mut self.en[i];
-        let mut m = mult * if crit { h.multi } else { 1. } * if low { 1.4 } else { 1. } * if pb { 1.5 } else { 1. };
+        let mut m = mult * if crit { h.multi } else { 1. } * if low { 1.4 } else { 1. } * if pb { 1.5 } else { 1. } * grace;
         if e.shock > 0. {
             m *= 1.25;
         }
@@ -1211,7 +1290,13 @@ impl Game {
         e.vy += dy * kb;
         let (x, y, dead, frz) = (e.x, e.y, e.hp <= 0., e.frz);
         let ty = e.ty;
-        self.num(x, y, t, if crit { 1. } else { 0. });
+        self.num(x, y, t, if crit { 1. } else if exposed { 9. } else { 0. });
+        if ambush {
+            self.num(x, y, 0., 8.);
+            self.stop = self.stop.max(0.08);
+            self.wave(x, y, 2.6, 0.4, 0.9, 0);
+            self.sound(35, 0.7, 0.);
+        }
         if broke {
             self.num(x, y, 0., 6.);
             self.stop = self.stop.max(0.11);
@@ -1335,7 +1420,7 @@ impl Game {
         self.flask = (self.flask + if rar > 1 { 0.5 } else { 0.07 }).min(3.);
         if !self.dark {
             let old = self.souls as i32;
-            let q = [0.34, 0.75, 3., 8.][rar as usize] * if self.d.f(U_TENEB) { 2. } else { 1. };
+            let q = [0.34, 0.75, 3., 8.][rar as usize] * if self.d.f(U_TENEB) { 2. } else { 1. } * self.boon_wax();
             self.souls = (self.souls + q).min(15.);
             if self.souls as i32 > old {
                 self.sound(33, 0.5, 0.);
@@ -1439,6 +1524,9 @@ impl Game {
         self.sound(25, 1., 0.);
         self.shake = 1.0;
         self.stop = 0.25;
+        self.crack = 0.;
+        self.last_el = ELC[[2, 0, 1, 3][((self.depth / 5).max(1) as usize - 1) % 4]];
+        self.play(3, 3., x, y);
         self.zo.retain(|z| z.friend);
         self.pr.retain(|p| p.friend);
         for k in 0..self.en.len() {
@@ -1484,7 +1572,7 @@ impl Game {
         let n = self.mods.count_ones() as f32;
         (1. + self.d.st[s::RARITY] / 100. + n * 0.22, 1. + self.d.st[s::QUANT] / 100. + n * 0.12)
     }
-    fn gen_item(&mut self, rar: u8, il: u32) -> Item {
+    pub fn gen_item(&mut self, rar: u8, il: u32) -> Item {
         self.uid += 1;
         let u = self.uid;
         make_item(None, rar, il, u, &mut self.r)
@@ -1970,6 +2058,7 @@ impl Game {
             (self.mana + self.d.mreg * dt * if self.on(7) { 0.6 } else { 1. } * if self.buff[3] > 0. { 3. } else { 1. }).min(self.d.mana);
         let whirl = self.gcd > 0. && self.casts.iter().enumerate().any(|(i, c)| self.btn >> i & 1 == 1 && c.map_or(false, |c| c.sk == 5));
         let mut sp = self.d.mv
+            * self.boon_speed()
             * if self.slow > 0. { 0.65 } else { 1. }
             * if self.frenzy > 0. { 1.25 } else { 1. }
             * if self.buff[2] > 0. { 1.4 } else { 1. }
@@ -2103,6 +2192,7 @@ impl Game {
                 self.atk = 1.;
                 self.ang = (tx - x).atan2(ty - y);
                 self.ncast += 1;
+                self.last = c.sk as u8;
                 self.cast(i, tx, ty, 1.);
                 let mut e = c.echo;
                 if self.d.f(U_CLOCK) && self.ncast % 4 == 0 {
@@ -2289,7 +2379,7 @@ impl Game {
             let c = ix((e.x as i32).clamp(0, NI - 1), (e.y as i32).clamp(0, NI - 1));
             let fl = self.map.flow[c];
             if !e.awake {
-                if (d < 9.5 && fl < 15 && self.map.los(e.x, e.y, px, py)) || d < 3. {
+                if (d < 9.5 - 4.5 * self.veil && fl < 15 && self.map.los(e.x, e.y, px, py)) || d < 3. - 1.4 * self.veil {
                     let (x, y) = (e.x, e.y);
                     for k in 0..n {
                         let o = &mut self.en[k];
@@ -2299,9 +2389,13 @@ impl Game {
                         }
                     }
                     if self.en[i].rar == 3 {
-                        self.sound(24, 1., 0.);
                         self.event(7., self.en[i].ty as f32, 0.);
-                        self.shake = 0.6;
+                        let (x, y) = (self.en[i].x, self.en[i].y);
+                        self.play(1, 4.2, x, y);
+                        if self.bot {
+                            self.sound(24, 1., 0.);
+                            self.shake = 0.6;
+                        }
                     }
                 }
                 continue;
@@ -2416,6 +2510,7 @@ impl Game {
                 let (sdx, sdy) = (self.en[i].dx, self.en[i].dy);
                 let spd = self.en[i].spd;
                 match self.en[i].st {
+                    0 => self.en[i].atk = (self.en[i].atk - edt * 3.).max(0.),
                     1 => {
                         let w = if ty == 4 { 0.62 } else { 0.36 };
                         self.en[i].t += edt;
@@ -2645,7 +2740,11 @@ impl Game {
             e.pat = 7;
             e.t = 0.;
             e.cnt = 0;
+            self.crack = 0.05;
+            self.play(2, 2.2, x, y);
+            return;
         }
+        self.cracks(edt, dm, el);
         self.en[i].t += edt * q;
         let t = self.en[i].t;
         if self.en[i].st == 0 {
@@ -2735,7 +2834,7 @@ impl Game {
                     }
                     let (gx, gy) = (self.en[i].dx - x, self.en[i].dy - y);
                     let l = gx.hypot(gy);
-                    if t < 1.0 && l > 0.2 {
+                    if t > 0.22 && t < 1.0 && l > 0.2 {
                         let v = (l / (1.02 - t).max(0.05)).min(16.);
                         mv = (gx / l * v, gy / l * v);
                     }
@@ -3290,8 +3389,49 @@ impl Game {
         self.lo = ls;
     }
 
+    /// Lo que solo es adorno: cuerpos, ondas, números y sacudidas que se apagan con el tiempo.
+    fn fade_fx(&mut self, dt: f32, dt0: f32) {
+        self.co.retain_mut(|c| {
+            c.t += dt;
+            let k = (1. - 5. * dt).max(0.);
+            let (mut x, mut y) = (c.x, c.y);
+            self.map.slide(&mut x, &mut y, c.vx * dt, c.vy * dt, 0.2);
+            c.x = x;
+            c.y = y;
+            c.vx *= k;
+            c.vy *= k;
+            c.t < 1.5
+        });
+        self.bo.retain_mut(|b| {
+            b.t += dt;
+            b.t < 0.17
+        });
+        self.waves.retain_mut(|w| {
+            w.t += dt0;
+            w.t < w.life
+        });
+        let soft = (-14. * dt0).exp();
+        self.kick = (self.kick.0 * soft, self.kick.1 * soft);
+        self.ri.retain_mut(|r| {
+            r.t += dt;
+            r.t < r.life
+        });
+        self.nums.retain_mut(|n| {
+            n[5] += dt0;
+            n[2] += dt0 * 1.3;
+            n[5] < 0.8
+        });
+        for d in self.de.iter_mut() {
+            d.t += dt;
+        }
+        self.hurt = (self.hurt - dt0 * 1.6).max(0.);
+        self.shake = (self.shake - dt0 * 1.9).max(0.);
+    }
     pub fn step(&mut self, dt0: f32) {
         let dt0 = dt0.min(0.034);
+        if self.cine_step(dt0) || self.vig.pending {
+            return;
+        }
         let mut dt = dt0;
         if self.stop > 0. {
             self.stop -= dt0;
@@ -3340,75 +3480,19 @@ impl Game {
         }
         self.enemies(dt);
         self.rebuild_grid();
+        // justo tras rehacer la rejilla: las gracias buscan blancos por ella
+        self.vigil_step(dt);
         self.projectiles(dt);
         self.zones(dt);
         self.tenebrae(dt);
         self.en.retain(|e| !e.dead);
         self.loot(dt);
-        let m = &self.map;
-        self.pa.retain_mut(|p| {
-            p.t += dt;
-            p.vz -= p.g * dt;
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-            p.z += p.vz * dt;
-            if p.kind == 0 || p.kind == 4 || p.kind == 3 {
-                let k = 1. - 3. * dt;
-                p.vx *= k;
-                p.vy *= k;
-                p.vz *= k;
-            }
-            if p.z < 0.04 {
-                p.z = 0.04;
-                p.vz *= -0.35;
-                p.vx *= 0.6;
-                p.vy *= 0.6;
-            }
-            if p.kind == 5 && m.solid_f(p.x, p.y) {
-                p.vx *= -0.3;
-                p.vy *= -0.3;
-            }
-            p.t < p.life
-        });
-        self.co.retain_mut(|c| {
-            c.t += dt;
-            let k = (1. - 5. * dt).max(0.);
-            let (mut x, mut y) = (c.x, c.y);
-            m.slide(&mut x, &mut y, c.vx * dt, c.vy * dt, 0.2);
-            c.x = x;
-            c.y = y;
-            c.vx *= k;
-            c.vy *= k;
-            c.t < 1.5
-        });
-        self.bo.retain_mut(|b| {
-            b.t += dt;
-            b.t < 0.17
-        });
-        self.waves.retain_mut(|w| {
-            w.t += dt0;
-            w.t < w.life
-        });
-        let soft = (-14. * dt0).exp();
-        self.kick = (self.kick.0 * soft, self.kick.1 * soft);
         self.streakt -= dt;
         if self.streakt <= 0. {
             self.streak = 0;
         }
-        self.ri.retain_mut(|r| {
-            r.t += dt;
-            r.t < r.life
-        });
-        self.nums.retain_mut(|n| {
-            n[5] += dt0;
-            n[2] += dt0 * 1.3;
-            n[5] < 0.8
-        });
-        for d in self.de.iter_mut() {
-            d.t += dt;
-        }
-        self.hurt = (self.hurt - dt0 * 1.6).max(0.);
-        self.shake = (self.shake - dt0 * 1.9).max(0.);
+        self.fade_fx(dt, dt0);
+        self.veil_step(dt);
         for p in self.map.props.iter_mut() {
             if p.kind == 1 && !p.on {
                 p.t += dt;
@@ -3683,7 +3767,10 @@ impl Game {
         let lit = (1. - self.dk) * ec;
         self.hud[45] = 1. - ec;
         self.lk = 1.;
-        self.l(self.x, self.y, lr, [1.0, 0.69, 0.40], 2.0 * fl * (1. - self.dk) * ec.max(0.5));
+        // en la penumbra, el héroe tapa la vela con la mano
+        let cup = 1. - 0.45 * self.veil;
+        let halo = 1. + 0.12 * self.boon(7);
+        self.l(self.x, self.y, lr * (1. - 0.25 * self.veil) * halo, [1.0, 0.69, 0.40], 2.0 * fl * cup * (1. - self.dk) * ec.max(0.5));
         if self.dk > 0.01 {
             // un resto de luna para no perderse
             self.l(self.x, self.y, 9., [0.20, 0.27, 0.42], 0.75 * self.dk);
@@ -3722,7 +3809,10 @@ impl Game {
                     }
                 }
                 2 => {
-                    self.put(19, p.x, p.y, 0., 1., p.a, 0., 0., 0., w, 0., 0., 0., 0., 0.);
+                    self.put(19, p.x, p.y, 0., 1., p.a, 0., 0., 0., if p.on { w } else { [0.35; 3] }, 0., 0., 0., 0., 0.);
+                    if !p.on {
+                        continue;
+                    }
                     let c = [[1.0, 0.56, 0.24], [0.74, 0.80, 0.90], [1.0, 0.50, 0.21], [0.92, 0.68, 0.32], [0.80, 0.70, 0.86]]
                         [self.map.biome as usize];
                     let k = 1. + (t * 11. + p.t).sin() * 0.07;
@@ -3784,10 +3874,21 @@ impl Game {
             0.
         };
         self.g(0., x, y, 0.62, 0.62, 0., [0.; 3], 0.75, 0.);
-        self.g(11., x, y, 0.72, 0.72, 0., [0.55, 0.42, 0.24], 0., t);
+        let v = self.veil;
+        self.g(11., x, y, 0.72, 0.72, 0., [0.55 - 0.40 * v, 0.42 - 0.08 * v, 0.24 + 0.5 * v], 0., t);
+        self.vigil_draw();
         let dd = if self.dead { (self.deadt * 0.6).min(1.) } else { 0. };
         let whirl = self.gcd > 0. && self.casts.iter().enumerate().any(|(i, c)| self.btn >> i & 1 == 1 && c.map_or(false, |c| c.sk == 5));
         let an = if whirl { t * 17. } else { self.ang };
+        // cortes a un lado y a otro, arco o conjuro, según lo que se acabe de lanzar
+        let act = match (self.last, self.class) {
+            (5, _) => 2.,
+            (3 | 4, _) => 10.,
+            (6, _) => 1.,
+            (10, _) if self.ncast % 2 == 0 => 8.,
+            (10, _) => 9.,
+            _ => 3.,
+        };
         self.put(
             self.class as usize,
             x,
@@ -3803,7 +3904,7 @@ impl Game {
             0.,
             dd,
             lean + dd * 1.2,
-            t,
+            act,
         );
         // nimbo: la cuenta de velas se lee en el propio personaje
         if !self.dead && self.souls >= 1. {
@@ -3832,7 +3933,8 @@ impl Game {
                 em = 0.15;
             }
             let s = self.scale_of(e.ty, e.r);
-            let z = if k == 6 || k == 11 { 0.18 + (t * 2.5 + e.ph).sin() * 0.08 } else { 0. } - (1. - e.born.min(1.)) * 1.2;
+            let act = pose(e);
+            let z = if k == 6 || k == 11 { 0.18 + (t * 2.5 + e.ph).sin() * 0.08 } else { 0. } + act.2;
             // un jefe recibe golpes sin parar: si destella entero, deja de verse la talla
             let fl = if e.ignt > 0. { e.flash.max(0.12) } else { e.flash } * if e.rar == 3 { 0.3 } else { 1. };
             self.g(0., e.x, e.y, e.r * 1.35, e.r * 1.35, 0., [0.; 3], 0.75, 0.);
@@ -3846,9 +3948,9 @@ impl Game {
                 e.y,
                 z,
                 s,
-                e.ang,
+                e.ang + act.3,
                 idle,
-                e.atk,
+                act.1,
                 fl,
                 c,
                 em,
@@ -3860,8 +3962,8 @@ impl Game {
                     0.
                 },
                 0.,
-                if e.brkt > 0. { 0.32 * (e.brkt * 4.).min(1.) } else { 0. },
-                e.id as f32,
+                0.,
+                act.0,
             );
             if e.brkt > 0. {
                 let q = e.brkt.min(1.);
@@ -3936,7 +4038,7 @@ impl Game {
                     0.,
                     d,
                     (c.t * 4.5).min(1.45),
-                    c.ph,
+                    0.,
                 );
             }
         }
@@ -4068,37 +4170,6 @@ impl Game {
             }
         }
         self.bo = bo;
-        let pa = std::mem::take(&mut self.pa);
-        for p in &pa {
-            if !vis(p.x, p.y) {
-                continue;
-            }
-            let k = 1. - p.t / p.life;
-            match p.kind {
-                1 => self.b(
-                    1.,
-                    [p.x, p.y, p.z],
-                    p.size,
-                    [p.vx * 0.05, p.vy * 0.05, p.vz * 0.05],
-                    [p.c[0] * k * 1.5, p.c[1] * k * 1.5, p.c[2] * k * 1.5],
-                    0.,
-                    0.,
-                ),
-                3 => self.b(3., [p.x, p.y, p.z], p.size * (1.6 - k * 0.6), [0.; 3], p.c, k * 0.5, p.life * 9.),
-                4 => self.b(
-                    4.,
-                    [p.x, p.y, p.z],
-                    p.size * (0.5 + k * 0.6),
-                    [0.; 3],
-                    [p.c[0] * k, p.c[1] * k * k.sqrt(), p.c[2] * k],
-                    0.,
-                    p.t + p.life * 31.,
-                ),
-                5 => self.b(5., [p.x, p.y, p.z], p.size, [0.; 3], p.c, (k * 3.).min(1.), p.t * 8. + p.life * 20.),
-                _ => self.b(0., [p.x, p.y, p.z], p.size * k, [0.; 3], p.c, 0., 0.),
-            }
-        }
-        self.pa = pa;
         let lo = std::mem::take(&mut self.lo);
         for l in &lo {
             if !vis(l.x, l.y) {
@@ -4222,6 +4293,12 @@ impl Game {
             self.hud[46] = e.brk;
             self.hud[47] = (e.brkt / 2.6).max(0.);
         }
+        self.hud[50] = self.cine.k as f32;
+        self.hud[51] = self.cine.t;
+        self.hud[52] = self.cine.dur;
+        self.hud[53] = self.vig.pending as u8 as f32;
+        self.hud[54] = if self.vig.on { VIGIL - self.vig.t } else { 0. };
+        self.hud[55] = self.veil;
         self.hud[48] = self.streak as f32;
         self.hud[49] = (self.streakt / 3.).max(0.);
         self.hud[26] += self.kick.0;
@@ -4239,15 +4316,7 @@ impl Game {
         if it.cor {
             return 0;
         }
-        let k = 1. + it.ilvl as f32 * 0.1;
-        let c = (match kind {
-            0 => 8.,
-            1 => 14.,
-            2 => 26.,
-            3 => 20.,
-            _ => 0.,
-        } * k)
-            .ceil();
+        let c = Self::craft_cost(&it, kind);
         let mut res = 1;
         match kind {
             0 => {
@@ -4267,9 +4336,17 @@ impl Game {
                 if it.rar == 0 || it.rar == 3 || self.embers < c {
                     return 0;
                 }
+                // lo lacrado se queda; lo demás vuelve al crisol
+                let kept = (it.seal >= 0).then(|| it.mods.get(it.seal as usize).copied()).flatten();
                 it.mods.clear();
+                it.wax = 0;
+                it.seal = -1;
+                if let Some(m) = kept {
+                    it.mods.push(m);
+                    it.seal = 0;
+                }
                 let n = if it.rar == 1 { self.r.ri(1, 2) } else { self.r.ri(3, 5) };
-                for _ in 0..n {
+                while it.mods.len() < n as usize {
                     if let Some(m) = roll_mod(&it, &mut self.r) {
                         it.mods.push(m);
                     }
@@ -4364,7 +4441,7 @@ impl Game {
     fn jitem(&self, o: &mut String, it: &Item) {
         let _ = write!(
             o,
-            "{{\"id\":{},\"slot\":{},\"base\":{},\"rar\":{},\"il\":{},\"u\":{},\"cor\":{},\"val\":{:.2},\"nm\":{},\"v\":{},\"mods\":[",
+            "{{\"id\":{},\"slot\":{},\"base\":{},\"rar\":{},\"il\":{},\"u\":{},\"cor\":{},\"val\":{:.2},\"nm\":{},\"v\":{},\"seal\":{},\"wax\":{},\"cc\":{:?},\"mods\":[",
             it.uid,
             it.slot,
             it.base,
@@ -4374,7 +4451,10 @@ impl Game {
             it.cor,
             it.val,
             it.nm,
-            Self::value(it)
+            Self::value(it),
+            it.seal,
+            it.wax,
+            [0u8, 1, 2, 3, 4, 5, 6, 7, 8].map(|k| Self::craft_cost(it, k))
         );
         for (i, m) in it.mods.iter().enumerate() {
             let (a, b) = mod_range(it, i);
@@ -4463,14 +4543,18 @@ impl Game {
         for (i, d) in self.doors.iter().enumerate() {
             let _ = write!(o, "{}{{\"depth\":{},\"mods\":{},\"reward\":{}}}", if i > 0 { "," } else { "" }, d.depth, d.mods, d.reward);
         }
-        o.push_str("]}");
+        let _ = write!(o, "],\"vot\":[");
+        for (i, v) in self.votives.iter().enumerate() {
+            let _ = write!(o, "{}[{},{:.3}]", if i > 0 { "," } else { "" }, v.0, v.1);
+        }
+        let _ = write!(o, "],\"cards\":{:?},\"boons\":{:?}}}", self.vig.cards, self.vig.have);
         o
     }
     pub fn save(&self) -> String {
         let mut o = String::new();
         let _ = write!(
             o,
-            "1 {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "2 {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             self.class,
             self.seed,
             self.level,
@@ -4498,7 +4582,7 @@ impl Game {
         let w = |o: &mut String, it: &Item| {
             let _ = write!(
                 o,
-                " {} {} {} {} {} {} {} {} {} {}",
+                " {} {} {} {} {} {} {} {} {} {} {} {}",
                 it.uid,
                 it.slot,
                 it.base,
@@ -4508,6 +4592,8 @@ impl Game {
                 it.cor as u8,
                 it.val,
                 it.nm,
+                it.seal,
+                it.wax,
                 it.mods.len()
             );
             for m in &it.mods {
@@ -4531,6 +4617,10 @@ impl Game {
         for (i, j) in &self.tree.got {
             let _ = write!(o, " {} {}", i, j);
         }
+        let _ = write!(o, " {}", self.votives.len());
+        for v in &self.votives {
+            let _ = write!(o, " {} {}", v.0, v.1);
+        }
         o
     }
     pub fn load(txt: &str) -> Option<Game> {
@@ -4540,7 +4630,9 @@ impl Game {
                 t.next()?.parse::<$t>().ok()?
             };
         }
-        if n!(u32) != 1 {
+        // la versión 1 no tenía ni lacre ni exvotos
+        let ver = n!(u32);
+        if !(1..=2).contains(&ver) {
             return None;
         }
         let class = n!(u8).min(2);
@@ -4582,6 +4674,8 @@ impl Game {
                     cor: n!(u8) == 1,
                     val: n!(f32),
                     nm: n!(u32),
+                    seal: if ver > 1 { n!(i8) } else { -1 },
+                    wax: if ver > 1 { n!(u8) } else { 0 },
                     mods: vec![],
                 };
                 let c = n!(usize).min(12);
@@ -4606,6 +4700,12 @@ impl Game {
         for _ in 0..c {
             let i = n!(i32);
             g.tree.got.insert((i, n!(i32)));
+        }
+        if ver > 1 {
+            for _ in 0..n!(usize).min(8) {
+                let a = n!(u8).min(NS as u8 - 1);
+                g.votives.push((a, n!(f32)));
+            }
         }
         g.recalc();
         g.enter(depth, mods, reward);

@@ -11,5 +11,13 @@ const cmp = (a, b, p) => {
     }
 };
 for (const k in LANG) cmp(LANG.en, LANG[k], k);
+// una clave escrita dos veces pisa a la primera sin avisar
+let seen = new Set();
+for (const l of fs.readFileSync(new URL('../web/lang.js', import.meta.url), 'utf8').split('\n')) {
+  if (/^  \w+: \{/.test(l)) seen = new Set();
+  const k = /^    (\w+): /.exec(l)?.[1];
+  if (k && seen.has(k)) bad.push(k + ': repetida');
+  seen.add(k);
+}
 console.log(bad.join('\n') || 'idiomas: ' + Object.keys(LANG).join(', '));
 process.exit(bad.length ? 1 : 0);

@@ -1,21 +1,41 @@
-<p align="center"><img src="docs/banner.png" alt="Sima" width="100%"></p>
+<p align="center"><img src="docs/banner.png" alt="Sima. A colossal crowned skeleton grips the edge of the pit, lit by the single candle of a tiny hooded figure" width="100%"></p>
 
 <h3 align="center">A bottomless baroque action RPG that fits in a browser tab.</h3>
 
 <p align="center">
-  A 350 KB Rust core with <b>zero dependencies</b>. A hand-written WebGL2 renderer with <b>radiance cascades</b>.<br>
+  A 385 KB Rust core with <b>zero dependencies</b>. A hand-written <b>WebGPU</b> renderer.<br>
   No engine, no image files, no 3D models, no audio files. Everything you see and hear is computed.
 </p>
 
 <p align="center"><a href="https://christianivanov.github.io/sima/"><b>▶ Play it now</b></a> &nbsp;·&nbsp; free, desktop and mobile &nbsp;·&nbsp; English and Spanish</p>
 
-<p align="center"><img src="docs/tenebrae.gif" alt="Blowing out the candles: gold turns to blue and the dead stand up to fight for you" width="100%"></p>
+<p align="center"><img src="docs/sima.webp" alt="The king rises, a frozen vigil, the forge on fire, and the king bursting into light" width="100%"></p>
 
-## You can blow out the light
+<p align="center"><i>Sima</i> is Spanish for a chasm with no bottom. Nobody dug this one.<br>It sank, little by little, under whoever prayed the hardest.</p>
+
+> *The Brotherhood of the Last Candle went down on a Holy Wednesday with a thousand lights.*
+> *On the seventh day a single candle came back up, step by step, with nobody holding it.*
+> *Tonight it is your turn.*
+
+## The light decides
+
+Most games light the scene once the rules are done. In Sima the light **is** one of the rules. The GPU solves global illumination for the whole room, bounces included, and the simulation reads that same solution back to decide who gets hurt.
+
+| Where you stand | What happens |
+|---|---|
+| **In the open light** | An enemy there is exposed and takes 25% more damage |
+| **In the half-dark** | They barely notice you, and your first strike is an ambush for 2.5 times the damage |
+| **In no light at all** | You blew out your own candles, and what you killed gets up to fight for you |
+
+There are no trigger volumes and no hand-placed zones. Throw a fireball into a corner and whoever is hiding there really is lit. When a brazier dies in the middle of a vigil, the dark it leaves behind is real cover.
+
+### You can blow out the light
 
 Every kill lights a candle, and every candle adds a ray to the golden halo behind your head. Blow them out and the room goes black. What you killed stands up as shadows, and the horde turns on them instead of you. The candles burn down one by one, and the last one goes off like thunder.
 
 It comes from *Tenebrae*, the Holy Week service where candles are put out one at a time until the church is dark. It is also why the whole renderer is built around light.
+
+## Five zones, four bosses, no last floor
 
 | | |
 |:-:|:-:|
@@ -23,25 +43,22 @@ It comes from *Tenebrae*, the Holy Week service where candles are put out one at
 | ![The Forge](docs/forge.jpg)<br>**The Forge** · riveted iron and embers | ![Rotten Garden](docs/garden.jpg)<br>**Rotten Garden** · roots that ate the chapel |
 | ![The Void](docs/void.jpg)<br>**The Void** · gold inlay on black stone | ![A boss wave with one safe lane](docs/eclipse.jpg)<br>**Bosses** · waves with a single safe lane |
 
+- **They make an entrance.** Bosses climb out of the ground, name themselves and roar. At half life they crack the arena open, and when they die the light they swallowed comes out. Every scene is staged by the simulation itself, and any key skips it.
+- **The vigil.** Some doors lead to ninety seconds in a round room with six braziers going out one by one. The horde grows with how fast you clear it, and every few seconds you choose one of three graces: a crown of embers, open sky, a frozen tide.
+- **Doors, not difficulty.** After each floor you pick one of three. The worse the modifiers, the better the loot.
+- **Endless means endless.** Growth is exponential until floor 400 and linear after it. A test plays floor 1,000,001 on every push.
+
+<p align="center"><img src="docs/vigil.jpg" alt="A vigil in the Frozen Ossuary, with the horde closing in" width="100%"></p>
+
 ## How a frame is made
 
-```mermaid
-flowchart LR
-  A["Rust core<br/>60 Hz simulation"] -->|flat buffers| B["Emitters<br/>and walls"]
-  B --> C["Radiance<br/>cascades"] --> D["Light map"]
-  A --> E["Torch<br/>shadows"] --> F
-  D --> F["Scene at<br/>pixel-art size"]
-  A --> G["Mirrored<br/>scene"] --> F
-  F --> H["Outlines, waves,<br/>tone curve"] --> I["84-colour<br/>palette"] --> J(("Screen"))
-```
+<p align="center"><img src="docs/frame.png" alt="Eight real buffers of one frame: emitters, radiance cascades, light map, light as a rule, normals, reflection, lit scene and glow, and the finished frame" width="100%"></p>
+
+Nothing here is a mock-up: press <kbd>F2</kbd> in game to walk through these buffers live. Times are GPU milliseconds on the integrated graphics of a 2017 laptop.
 
 ### Light: radiance cascades in flatland
 
-![Emitters, cascade 1, final light map, frame](docs/lighting.png)
-
-*Left to right: emitters and walls, a cascade mid-merge, the final light map, the frame. Press <kbd>F2</kbd> in game to cycle through the buffers live.*
-
-Many short rays near each light probe, few long ones far away, merged from the outside in. A top-down game is close to the ideal case, because light can be solved in the plane of the floor.
+Many probes with a few short rays, few probes with many long ones, merged from the outside in. A top-down game is close to the ideal case, because light can be solved in the plane of the floor.
 
 | Cascade | Probe spacing | Rays per probe | Interval (texels) | Steps |
 |:-:|:-:|:-:|:-:|:-:|
@@ -50,10 +67,17 @@ Many short rays near each light probe, few long ones far away, merged from the o
 | 2 | 8 | 64 | 10 – 42 | 12 |
 | 3 | 16 | 256 | 42 – 170 | 16 |
 
-- **Fixed cost.** Each cascade is a single 256×256 pass. Ten fireballs or two hundred, the bill is the same.
+- **Fixed cost.** Each cascade is one 256×256 compute dispatch. Ten fireballs or two hundred, the bill is the same.
 - **Bounce light for free.** Walls re-emit what the previous frame's light map gave them, tinted by the zone. That feedback gives multiple bounces with no extra passes.
 - **No shimmer.** The light map only moves in whole steps of the coarsest probe grid, so probes stay glued to the world while the camera glides.
+- **Read back without a stall.** A 32×32 copy travels to the CPU a few frames behind, which is invisible to a player and free for the GPU. That copy is what the rules read.
 - **The hero's torch stays analytic**, with raymarched wall shadows and the horde's animated meshes flattened onto the floor from torch height.
+
+### Everything that floats
+
+- **Particles never touch the CPU.** The simulation sends bursts, sixteen numbers each, and compute shaders spawn and move 12,288 particles that collide with the real walls. Ultra raises it to 32,768.
+- **Fog you can light.** A short march through the air samples the same light map, so mist glows around a fire and goes grey in a corner.
+- **Flooded floors** reflect a second, mirrored drawing of the scene, with ripples that only move in whole pixels.
 
 ### Pixel art, rendered
 
@@ -73,12 +97,12 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 - **Every zone owns its shadows.** Only the dark tones are tinted per zone, so highlights stay warm and a single screenshot tells you where you are.
 - **Bright does not mean white.** Highlights are compressed by their strongest channel before the tone curve. Fire stays orange and only its core burns out.
 - **Rooms have a focal point.** Light falls through an oculus onto each marble medallion, and onto every unopened chest.
-- **Flooded floors** reflect a second, mirrored drawing of the scene, with ripples that only move in whole pixels.
 
 ## Why hits feel like hits
 
 - **Every element bends the screen differently.** Each blast sends a wave that displaces the finished frame. Physical ripples like water, fire has a ragged front, frost expands as a hexagon and lightning is a jagged ring that changes 24 times a second.
 - **A real melee chain.** Two crossing slashes, then a wider and heavier third. Each arc is drawn in the direction the arm actually moves.
+- **Weight in the pose.** Attacks have a wind-up, a strike and a recovery, for you and for them, so a blow can be read before it lands.
 - **Stagger.** Heavy damage fills a bar under elites and bosses. Break it and they drop their guard, stop attacking and take 30% more.
 - **Perfect dodge.** Roll through a blow at the last moment to light candles, win back mana and roll again sooner.
 - **Nothing you press is lost.** Inputs are remembered for 200 ms, and a dodge cancels the recovery of any attack.
@@ -95,24 +119,29 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 
 ## The simulation
 
-- **Rust simulates, JavaScript draws.** The core writes instances, lights and effects into flat buffers in linear memory, and JS uploads them as they are. Nothing is serialised per frame.
+- **Rust simulates, WebGPU draws.** The core is compiled with SIMD and streams in while the page loads. It writes instances, lights and effects into flat buffers in linear memory, and they are uploaded as they are. Nothing is serialised per frame.
 - **The passive tree is not stored anywhere.** Every node is a hash of its coordinates, and each one hangs from a neighbour closer to the centre. It never ends and is always connected.
 - **One flow field for the whole horde.** A single breadth-first search from the player, instead of a path per enemy.
 - **Bones live in the vertex shader.** Every vertex carries its bone and pivot, so a crowd costs one instanced draw per species.
-- **Endless means endless.** Growth is exponential until floor 400 and linear after it, so numbers never overflow.
 - **A frame budget that knows what to drop.** Reflections go first, then light refresh rate, then projected shadows, and only then resolution.
 
 ## For people who read tooltips
 
 | | |
 |:-:|:-:|
-| ![Item card with roll ranges](docs/item.jpg) | ![The infinite passive tree](docs/altarpiece.jpg) |
+| ![The crafting bench on one affix](docs/item.jpg) | ![The infinite passive tree](docs/altarpiece.jpg) |
 
 - **11 skills and 18 supports.** Chain, fork, return, echo, detonate, multiply. Each support shows its real multiplier on your damage, including when it costs you some.
 - **31 affixes and 13 uniques.** Every roll shows its possible range, and every piece tells you what share of your damage it carries.
-- **Doors, not difficulty.** After each floor you pick one of three. The worse the modifiers, the better the loot.
-- **Bosses that change the room.** At half life they put out every light, and your own spells become the light source.
-- **Crafting with a point of no return.** Embers to improve, tears to corrupt.
+- **Luck decides what you find, not what you finish.** In an endless game, crafting needs a ceiling you can actually reach:
+
+| | |
+|---|---|
+| **Gild** | Pushes one affix towards its maximum. It always goes up, and each time costs more |
+| **Seal** | Protects one affix while you reforge the rest |
+| **Votive** | Keeps an affix in wax and destroys the item it came from |
+| **Graft** | Sets that votive into something better |
+| **Corrupt** | One tear, no way back |
 
 ## Controls
 
@@ -132,10 +161,10 @@ rustup target add wasm32-unknown-unknown
 python3 -m http.server -d web 8000
 ```
 
-Then open http://localhost:8000. `web/` is fully static, and the included workflow deploys it to GitHub Pages on every push to `main`.
+Then open http://localhost:8000 in a browser with WebGPU: current Chrome or Edge, on Android too, or Safari 26 and later. `web/` is fully static, and the included workflow deploys it to GitHub Pages on every push to `main`.
 
 ```sh
-cargo test                  # map and tree connectivity, stagger, dodge, input buffer, scaling, saves
+cargo test                  # maps, tree, stagger, dodge, crafting, vigil, old saves, floor 1,000,001
 node tools/lang.mjs         # both languages have every string
 node tools/bot.mjs all 25   # a bot plays all three classes and reports deaths and timings
 ```
@@ -145,9 +174,11 @@ node tools/bot.mjs all 25   # a bot plays all three classes and reports deaths a
 | `src/game.rs` | simulation, AI, combat, saves, render buffers |
 | `src/map.rs` | floor generation, flow field, line of sight |
 | `src/data.rs` | skills, supports, affixes, items, passive tree |
-| `web/gl.js` | radiance cascades, shadows, reflections, pixel pipeline |
+| `src/rites.rs` | cinematics, the vigil, light as a rule, the crafting bench |
+| `web/gpu.js` · `web/wgsl/` | WebGPU renderer: cascades, particles, fog, reflections, pixel pipeline |
 | `web/models.js` · `web/art.js` | procedural creatures, props and illustrations |
 | `web/audio.js` | synthesis, mastering, mixer and generative music |
+| `tools/cover.html` | the cover above: a sculpture of distance fields, lit by one candle |
 | `web/lang.js` | every word in the game, in English and Spanish |
 
 ## License

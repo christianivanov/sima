@@ -1,0 +1,196 @@
+// La mazmorra: suelo, muros, figuras y todo lo que se pinta sobre la piedra.
+@group(1) @binding(0) var tA: texture_2d<f32>;
+@group(1) @binding(1) var tN: texture_2d<f32>;
+@group(1) @binding(2) var tRx: texture_2d<f32>;
+struct GB { @location(0) o: vec4f, @location(1) g: vec4f }
+fn corner(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
+
+struct VFl { @builtin(position) pos: vec4f, @location(0) w: vec3f }
+@vertex fn floorV(@builtin(vertex_index) i: u32) -> VFl { let p = corner(i) * 40. + 32.; let w = vec3f(p.x, 0, p.y); return VFl(G.vp * vec4f(w, 1), w); }
+@fragment fn floorF(i: VFl) -> GB {
+  FC = i.pos.xy; let w = i.w; let B = i32(G.biome); let z = w.xz;
+  let a = textureSampleLevel(tA, rep, z / 8., 0.); let n = textureSampleLevel(tN, rep, z / 8., 0.);
+  var alb = a.rgb * a.rgb; var N = normalize(vec3f(n.x * 2. - 1., .9, n.y * 2. - 1.));
+  let big = bnd(fbm(z * .23 + 3.), 7.); alb *= .50 + 1.05 * big;
+  // cenefa de taracea: sigue los muros con ingletes, como el marco de un cuadro, y falta donde se ha gastado
+  if (B != 3) {
+    let ce = floor(z); let f = fract(z); var dd = 9.; var al = 0.;
+    for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
+      let c = vec2f(f32(x), f32(y)); if ((x != 0 || y != 0) && solid(ce + c) > .9) {
+        let g = max(max(c - f, f - c - 1.), vec2f(0)); let m = max(g.x, g.y); if (m < dd) { dd = m; al = select(w.x, w.z, g.x > g.y); }
+      }
+    } }
+    let ra = (dd - .30) / .34;
+    if (ra > 0. && ra < 1. && fbm(z * .62 + 31.) + vn(z * 5.) * .10 > .42) {
+      let au = select(vec3f(.50, .33, .12), vec3f(.42, .17, .07), B == 2);
+      var hues = array<vec3f, 5>(vec3f(.38, .33, .25), vec3f(.40, .39, .36), vec3f(.20, .15, .13), vec3f(0), vec3f(.30, .20, .38));
+      let ne = select(vec3f(.055, .045, .045), vec3f(.03, .025, .04), B == 4); let t = abs(fract(al * 2.) - .5) * 2.; let b = (ra - .15) / .70;
+      var m = select(select(ne, hues[B], t < b), au, b < 0. || b > 1.); if (abs(b - .5) < .16 && t > .86) { m = select(vec3f(.34, .05, .045), vec3f(.10, .20, .34), B == 1); }
+      alb = mix(alb, m * (.70 + .5 * alb.g / max(big * .2 + .1, .1)), .90); N = normalize(mix(N, vec3f(0, 1, 0), .6));
+    }
+  }
+  let ao = 1. - .80 * ss(.06, .72, textureSampleLevel(tOcc, lin, z / 64., 1.4).r);
+  var L = band(lm(z) * (1. - .86 * shd(z))); L = mix(vec3f(lum(L)), L, .66); let D = ldir(z, .62); let V = normalize(G.eye - w); let df = .30 + .95 * max(dot(N, D), 0.);
+  let wet = ss(.52, .72, fbm(z * .55 + 9.)) * select(select(.7, 1., B == 1), .2, B == 2);
+  var sp = pow(max(dot(normalize(mix(N, vec3f(0, 1, 0), wet * .55)), normalize(D + V)), 0.), mix(18., 90., wet)) * mix(.04, .85, wet); sp = bnd(sp, 4.);
+  alb *= 1. - wet * .30; var c = alb * (L * df + G.amb * 1.6) * ao + L * sp * .52 * ao;
+  if (a.a > .004) {
+    let ec = select(vec3f(.8, .5, .2), vec3f(1.5, .26, .03), B == 2); let pu = .72 + .28 * sin(G.t * 1.3 + big * 14.);
+    c += ec * a.a * pu * select(.5, 1., B == 2) * ss(.30, .62, fbm(z * .16 + 21.) + select(.4, 0., B == 2));
+  }
+  // agua en los hoyos de la losa: refleja la escena dibujada boca abajo, con ondas a saltos y una orilla clara
+  if (G.wet > .5) {
+    var ths = array<f32, 5>(.515, .575, 9., .505, 0.); let th = ths[B]; let lv = fbm(z * .31 + vec2f(4., 17.)) - n.b * .05;
+    if (lv > th && solid(z) < .9) {
+      let T = floor(G.t * 10.) / 10.; let pd = length(z - G.hero.xz);
+      var rip = sin(pd * 15. - T * 9.) * exp(-pd * 1.7) * 1.4 + sin(w.z * 7. + T * 1.7 + vn(z * 3.) * 5.) * select(select(.8, .25, B == 1), .15, B == 4);
+      for (var k = 0; k < i32(G.post.w); k++) { let v = G.ww[k]; let e = (length(z - v.xy) - v.z) / .35; rip += exp(-e * e) * v.w * 5.; } // las explosiones también rizan el agua
+      let R = textureLoad(tRx, clamp(vec2i(FC) + vec2i(i32(floor(rip + .5)), 0), vec2i(0), vec2i(G.res) - 1), 0).rgb;
+      var tis = array<vec3f, 5>(vec3f(.62, .80, .84), vec3f(.72, .88, 1.), vec3f(1), vec3f(.66, .78, .42), vec3f(.90, .82, 1.)); let ti = tis[B];
+      let dp = ss(th, th + .10, lv);
+      if (B == 4) { c += R * .30; } else {
+        c = c * mix(.55, .16, dp) * ti + R * ti * mix(.55, .95, dp) + L * ti * .018; if (lv < th + .010) { c += L * ti * .16 + G.amb * 2.; }
+        c += L * ti * step(.86, vn(z * vec2f(5., 11.) + vec2f(T * .7, T * .3))) * dp * .10;
+      }
+    }
+  }
+  return GB(vec4f(c, 1), vec4f(.5, 1, 0, 1));
+}
+
+struct VWa { @builtin(position) pos: vec4f, @location(0) w: vec3f, @location(1) n: vec3f, @location(2) t: f32 }
+@vertex fn wallV(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) t: f32) -> VWa {
+  var q = p; let k = floor(p.xz * 2. + .5) + p.y * 31.; let j = (h22(k) - .5) * G.rough * 2. * select(.35, 1., p.y > .05);
+  q = vec3f(q.x + j.x, q.y + (h21(k + 4.) - .5) * G.rough * select(0., 2.4, p.y > 1.), q.z + j.y);
+  return VWa(G.vp * vec4f(q, 1), q, n, t);
+}
+@fragment fn wallF(i: VWa) -> GB {
+  FC = i.pos.xy; let w = i.w; let nn = i.n; let B = i32(G.biome); let top = i.t > .5; let V = normalize(G.eye - w); let gx = dpdx(w); let gy = dpdy(w);
+  // recorta en trama los muros que tapan al jugador
+  let ro = G.hero + vec3f(0, .7, 0); let rd = normalize(G.eye - ro); let q0 = w - ro; let along = dot(q0, rd);
+  if (along > .35 && ss(1.1, 2.5, length(q0 - rd * along)) < h21(floor(FC)) * .94 + .04) { discard; }
+  var u: vec2f; var T: vec3f; var Bt: vec3f;
+  if (top) { u = w.xz / 4.; T = vec3f(1, 0, 0); Bt = vec3f(0, 0, 1); } else if (abs(nn.x) > .5) { u = vec2f(w.z, -w.y) / 4.; T = vec3f(0, 0, 1); Bt = vec3f(0, -1, 0); } else { u = vec2f(w.x, -w.y) / 4.; T = vec3f(1, 0, 0); Bt = vec3f(0, -1, 0); }
+  let a = textureSampleLevel(tA, rep, u, 0.); let m = textureSampleLevel(tN, rep, u, 0.); var alb = a.rgb * a.rgb;
+  var Ge = normalize(cross(gx, gy)); if (dot(Ge, V) < 0.) { Ge = -Ge; } Ge = normalize(mix(nn, Ge, .6)); var N = normalize(Ge + T * (m.x * 2. - 1.) * .9 + Bt * (m.y * 2. - 1.) * .9);
+  let s = w.xz + nn.xz * .45; let L = band(lm(s) * (1. - .75 * shd(w.xz + nn.xz * .15) * ss(1.9, .5, w.y))); let D = ldir(s, .30);
+  let big = fbm(w.xz * .3 + w.y * .4); alb *= .45 + .95 * bnd(big, 7.);
+  var trs = array<vec3f, 5>(vec3f(.33, .26, .18), vec3f(.40, .37, .31), vec3f(.24, .13, .08), vec3f(.33, .26, .18), vec3f(.42, .29, .11)); let tr = trs[B]; let au = vec3f(.62, .38, .10); var gd = 0.;
+  if (!top && B != 3) { // orden clásico: zócalo, pilastras, arcos ciegos y cornisa dorada
+    let hx = select(w.z, w.x, abs(nn.z) > .5); let y = w.y; let ph = abs(md(hx + 1., 2.) - 1.); var mo = -1.;
+    if (y > 1.86) { mo = 1.7; } else if (y > 1.81) { mo = .35; } else if (y > 1.75) { mo = 1.; gd = 1.; }
+    else if (y > 1.63) { mo = select(.28, 1.25, length(vec2f(fract(hx * 5.) - .5, (y - 1.69) * 5.)) < .42); } else if (y > 1.59) { mo = .9; }
+    else if (y < .05) { mo = .35; } else if (y < .20) { mo = .75; } else if (y < .25) { mo = 1.5; }
+    else if (ph < .17) {
+      mo = select(select(.7, 1.15, ph < .03 || ph > .09), .35, ph > .125);
+      if (y > 1.44) { mo = select(select(.5, 1.2, fract(ph * 14.) < .5), 1.3, y > 1.52); gd = select(0., 1., y > 1.52); } if (y < .36) { mo = 1.25; }
+    } else if (B != 2 && h21(vec2f(floor(hx), 7.)) < .62) {
+      let q = vec2f(fract(hx) - .5, y); let r = select(length(q - vec2f(0, .98)), abs(q.x), q.y < .98);
+      if (q.y > .25 && r < .36) { mo = select(select(-1., .45, r > .275), 1.25, r > .31); if (r <= .275) { alb *= .40; } }
+      if (q.y > .98 && abs(q.x) < .055 && r > .29 && r < .43) { mo = 1.6; gd = 1.; }
+    }
+    if (mo >= 0.) { alb = mix(tr, au, gd) * mo * (.75 + .5 * bnd(vn(vec2f(hx, y) * 13.), 3.)); N = normalize(mix(nn, N, .3)); }
+  }
+  var c: vec3f;
+  if (top) {
+    let edge = ss(.95, .35, textureSampleLevel(tOcc, lin, w.xz / 64., 1.).r);
+    let E = max(max(lm(w.xz + vec2f(.8, 0)), lm(w.xz - vec2f(.8, 0))), max(lm(w.xz + vec2f(0, .8)), lm(w.xz - vec2f(0, .8))));
+    c = alb * (E * .20 * edge + G.amb * (.25 + edge * 1.2)) * (.4 + .8 * max(dot(N, normalize(vec3f(.2, .8, .4))), 0.));
+    // filo claro donde el muro se asoma a la sala
+    let f = fract(w.xz); var dd = 9.;
+    if (solid(w.xz + vec2f(1, 0)) < .9) { dd = min(dd, 1. - f.x); } if (solid(w.xz - vec2f(1, 0)) < .9) { dd = min(dd, f.x); }
+    if (solid(w.xz + vec2f(0, 1)) < .9) { dd = min(dd, 1. - f.y); } if (solid(w.xz - vec2f(0, 1)) < .9) { dd = min(dd, f.y); }
+    if (dd < .09) { c = tr * (E * .95 + G.amb * 3.); } else if (dd < .15) { c *= .25; } else if (dd < .24) { c = tr * .5 * (E * .7 + G.amb * 2.); }
+  } else {
+    let ao = mix(.30, 1., ss(0., .7, w.y)) * mix(1., .72, ss(1.2, 1.9, w.y)); let hz = mix(1.15, .62, ss(.2, 2., w.y));
+    c = alb * (L * (.25 + max(dot(N, D), 0.)) * hz + G.amb * 2.) * ao + au * gd * L * .35 + L * pow(max(dot(N, normalize(D + V)), 0.), 26.) * .22 * ao;
+  }
+  c += select(vec3f(.8, .5, .2), vec3f(1.3, .24, .03), B == 2) * a.a * select(.5, .12, top) * (.7 + .3 * sin(G.t * 1.2 + w.x + w.z));
+  return GB(vec4f(c, 1), vec4f(N.xy * .5 + .5, .25, 1));
+}
+
+// ── figuras: cada vértice lleva su hueso y su pivote, así que una horda es una sola llamada
+struct VIn {
+  @location(0) p: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) bt: vec2f, @location(4) pv: vec3f,
+  @location(5) i0: vec4f, @location(6) i1: vec4f, @location(7) i2: vec4f, @location(8) i3: vec4f,
+}
+struct VMe {
+  @builtin(position) pos: vec4f, @location(0) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) lp: vec4f,
+  @location(4) @interpolate(flat) fx: vec4f, @location(5) @interpolate(flat) tint: vec4f, @location(6) tw: f32,
+}
+fn rx(q: vec3f, a: f32) -> vec3f { let s = sin(a); let k = cos(a); return vec3f(q.x, k * q.y - s * q.z, s * q.y + k * q.z); }
+fn ry(q: vec3f, a: f32) -> vec3f { let s = sin(a); let k = cos(a); return vec3f(k * q.x + s * q.z, q.y, -s * q.x + k * q.z); }
+fn rz(q: vec3f, a: f32) -> vec3f { let s = sin(a); let k = cos(a); return vec3f(k * q.x - s * q.y, s * q.x + k * q.y, q.z); }
+//POSE
+fn body(v: VIn) -> VMe {
+  // ocho poses por ciclo y dieciséis rumbos, como si alguien lo hubiera dibujado
+  let ph = floor(v.i1.y / .7854 + .5) * .7854; let an = floor(v.i1.x / .3927 + .5) * .3927; let s = sin(ph);
+  var bone = i32(v.bt.x + .5); var em = v.c.a; if (bone >= 100) { bone -= 100; em *= G.warm; }
+  var q = v.p; var m = v.n; let P = pose(v.i1.z, v.i3.w, ph);
+  if (bone > 0) {
+    q -= v.pv; var a = 0.;
+    switch (bone) {
+      case 1: { a = s * .75 + P.legs.x; } case 2: { a = -s * .75 + P.legs.y; }
+      case 3: { a = -s * .55 + P.arms.x; } case 4: { a = s * .38 + P.arms.y; }
+      case 5: { a = sin(ph * .5) * .07 + P.head; } case 7: { a = P.jaw; } default: {}
+    }
+    if (bone == 6) {
+      let k = clamp(v.pv.y - v.p.y, 0., 2.);
+      q.z += (-.10 - abs(s) * .10 + sin(G.tq * 2.6 + v.p.y * 4. + v.p.x * 3.) * .07 + P.cloth) * k * select(.5, 1.6, v.pv.z < 0.); q.x += sin(G.tq * 2.1 + v.p.y * 3.) * .05 * k;
+    } else if (bone == 8) {
+      let g = ph * 1.4 + v.pv.x * 9. + v.pv.z * 5.; let sd = sign(v.pv.x); let lf = max(cos(g), 0.) * .30 + select(0., P.rear, v.pv.z > 0.);
+      q = rz(ry(q, sin(g) * .32), lf * sd); m = ry(m, sin(g) * .32);
+    } else if (bone == 9) { let g = G.tq * 1.1 + v.pv.y * 3.; q = ry(q, g); m = ry(m, g); q.y += sin(G.tq * 2. + v.pv.x * 5.) * .05; }
+    else if (bone == 10) { q *= sin(G.tq * 3. + v.pv.x * 4.) * .10 + 1.; }
+    else { q = rx(q, a); m = rx(m, a); if (bone == 3 || bone == 4) { let o = P.open * select(-1., 1., bone == 4); q = rz(q, o); m = rz(m, o); } }
+    q += v.pv;
+  }
+  if (bone != 1 && bone != 2) { // el tronco gira y se carga sobre los pies: el golpe sale de la cadera
+    q.y += abs(s) * .035; let k = saturate(q.y * 1.2);
+    q = ry(q, P.twist * k); m = ry(m, P.twist * k); q = rx(q, P.bend * k); m = rx(m, P.bend * k);
+  }
+  q *= P.sq; q.y += P.lift;
+  q = rx(q, v.i3.z); m = rx(m, v.i3.z); if (v.i3.y > 0. && v.i3.z > 1.) { q.y += .12; }
+  q = ry(q, an); m = ry(m, an);
+  var o: VMe;
+  o.w = q * v.i0.w + vec3f(floor(v.i0.x / G.px.x + .5) * G.px.x, v.i0.y, floor(v.i0.z / G.px.y + .5) * G.px.y);
+  o.n = m; o.c = vec4f(v.c.rgb, em); o.lp = vec4f(v.p, q.y); o.fx = vec4f(v.i1.w, v.i2.w, v.i3.x, v.i3.y);
+  o.tint = vec4f(v.i2.rgb, .5 + .49 * fract(sin(dot(v.i0.xz, vec2f(12.9898, 78.233))) * 43758.5453)); o.tw = v.bt.y; o.pos = G.vp * vec4f(o.w, 1);
+  return o;
+}
+@vertex fn meshV(v: VIn) -> VMe { return body(v); }
+@fragment fn meshF(i: VMe) -> GB {
+  if (i.w.y < -.03) { discard; } // lo que aún está bajo tierra no se refleja en el agua
+  FC = i.pos.xy; let w = i.w; let lp = i.lp.xyz; let hgt = i.lp.w; let dz = i.fx.w; let vc = i.c.rgb; let em = i.c.a; let tint = i.tint.rgb; var nz = 0.;
+  if (dz > 0.) { nz = fbm(lp.xy * 7. + lp.z * 5.); if (nz < dz * .95) { discard; } }
+  let N = normalize(i.n); let V = normalize(G.eye - w); let gr = fbm(lp.xy * 11. + lp.zx * 8.); var alb = mix(vc, vc * tint * 1.55, i.tw);
+  let hard = i.tw < .5 && em < .05; let au = hard && vc.r > .34 && vc.r > vc.b * 2.; let fe = hard && vc.r > .26 && vc.r < .80 && abs(vc.r - vc.b) < .06;
+  // tonos planos: sombra fría, medio, luz cálida y brillo; nada de grano, que en píxel solo ensucia
+  alb = mix(vec3f(lum(alb)), alb, 1.08) * vec3f(1.03, .98, .92); alb *= .88 + select(.24 * step(.52, gr), 0., au);
+  var L = lm(w.xz); var ll = lum(L); L = mix(vec3f(ll), L, .62) * min(1., .58 / max(ll, .01)); ll = min(ll, .58); let D = ldir(w.xz, .75);
+  var key = normalize(vec3f(G.hero.x - w.x, 1.7, G.hero.z - w.z + .6)); let hero = ss(.6, .2, length(G.hero.xz - w.xz));
+  if (i.tw > .5 && hero > .5 && em < .05) { // brocado
+    var bq = vec2f(atan2(lp.x, lp.z) * 1.9, lp.y * 5.2); bq.x += .5 * md(floor(bq.y), 2.); let z = abs(fract(bq) - .5); if (z.x + z.y < .24) { alb = alb * 1.55 + vec3f(.05, .03, 0); }
+  }
+  key = normalize(mix(key, vec3f(-.55, .75, .6), hero));
+  let df = mix(dot(N, D), dot(N, key), .55) * .62 + .38 + by4() * .05; var tn = select(select(select(1.24, .82, df < .76), .44, df < .52), .18, df < .30);
+  // el oro y el acero no se sombrean: reflejan. Franja oscura en el horizonte y un golpe de luz encima
+  let rf = dot(reflect(-V, N), normalize(vec3f(-.35, .85, .35)));
+  if (au) { tn = select(select(select(.85, .42, rf > -.05), 1.35, rf > .35), 2.3, rf > .80); } else if (fe) { tn = select(select(select(.62, .34, rf > 0.), 1.05, rf > .40), 1.9, rf > .84); }
+  let fr = pow(1. - max(dot(N, V), 0.), 2.8); let sp = step(.955, dot(N, normalize(key + V))); let gao = mix(.45, 1., ss(-.05, .6, hgt));
+  let hue = mix(vec3f(.60, .74, 1.46), vec3f(1.14, 1., .80), ss(.2, .8, tn));
+  var c = alb * (L * tn * 1.12 * hue + G.amb * (2.4 + N.y) + vec3f(.030, .034, .048) * (.5 + tn)) * gao + (alb * .8 + .12) * L * sp * .55
+    + G.rim * step(.42, fr) * step(-.2, N.y) * (.05 + ll * .46) * (1. + .6 * (1. - hero));
+  c += select(vc, tint, i.tw > .5) * em * (2. + .5 * sin(G.tq * 5. + w.x * 3.)); c += alb * i.fx.y * .7 + tint * i.fx.y * fr * 2.2;
+  if (i.fx.z > 1.5) { let sm = fbm(w.xy * 3. + vec2f(0, -G.tq * 1.6)); c = vec3f(.004, .005, .009) + vec3f(.20, .30, .52) * pow(fr, .8) * (.35 + .9 * sm) + em * vec3f(1.7, 2., 2.6) * step(.3, em); }
+  else if (i.fx.z > 0.) { let ic = vec3f(.42, .66, .85); c = mix(c, ic * (L * .6 + .05) + ic * fr * .7 + ss(.62, .7, gr) * .25, i.fx.z * .72); }
+  c = c * (1. + i.fx.x * .6) + vec3f(.13, .09, .06) * i.fx.x;
+  if (dz > .02) { c += vec3f(2.6, .6, .10) * ss(.07, .0, nz - dz * .95); }
+  return GB(vec4f(c, 1), vec4f(N.xy * .5 + .5, i.tint.w, 1));
+}
+// sombra: la misma malla animada, aplastada contra el suelo desde la altura de la antorcha
+struct VSh { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) fx: vec2f }
+@vertex fn shadowV(v: VIn) -> VSh {
+  let o = body(v); let hy = clamp(o.w.y, 0., 1.42); let g = G.hero.xz + (o.w.xz - G.hero.xz) * (1.95 / (1.95 - hy)); let q = (g - G.lmr.xy) * G.lmr.z * 2. - 1.;
+  return VSh(vec4f(q.x, -q.y, 0, 1), o.fx.zw);
+}
+@fragment fn shadowF(i: VSh) -> @location(0) vec4f { if (i.fx.y > .35 || i.fx.x > 1.5) { discard; } return vec4f(1); }
