@@ -29,14 +29,7 @@ Most games light the scene once the rules are done. In Sima the light **is** one
 
 There are no trigger volumes and no hand-placed zones. Throw a fireball into a corner and whoever is hiding there really is lit. When a brazier dies in the middle of a vigil, the dark it leaves behind is real cover.
 
-```mermaid
-flowchart LR
-  R(["Rust core<br/>60 steps a second"]) -->|"walls, lights, bodies"| C["Radiance cascades<br/>on the GPU"]
-  C --> L["Light map"]
-  L --> P["The picture"]
-  L -->|"32×32 copy, a few frames later"| D{"Who is exposed?<br/>Who is hidden?"}
-  D -->|"damage, stealth, ambush"| R
-```
+<p align="center"><img src="docs/loop.png" alt="A loop in four steps. One, simulate: the Rust core writes down walls, lights and bodies. Two, solve: radiance cascades light the room on the GPU, and that light map also paints the picture. Three, read back: a 32 by 32 copy returns to the core a few frames later. Four, decide: enemies in the light take more damage, and from the dark you strike first and harder" width="100%"></p>
 
 The loop closes. What you see and what the rules know come from the same solution, so they cannot disagree by more than a few frames:
 
