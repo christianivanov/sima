@@ -844,6 +844,39 @@ const SND = (() => {
       0.1,
       1,
     ],
+    // 35 esquiva perfecta: el aire se aparta y queda una nota limpia
+    35: [
+      3,
+      () => {
+        const b = env(filt(pink(0.7), 'bp', (t) => 700 + 2600 * Math.exp(-Math.pow((t - 0.09) * 11, 2)), 1.1), swell(0.7, 0.16));
+        for (const [f, at, g] of [
+          [880, 0.05, 0.5],
+          [1174.7, 0.09, 0.42],
+          [1760, 0.13, 0.2],
+        ])
+          add(b, modal(0.6, [[f, 7, 1], [f * 2.76, 18, 0.2]], 0.004), at, g);
+        return b;
+      },
+      0.4,
+      0,
+    ],
+    // 36 se rompe la guardia: piedra que parte y campana corta
+    36: [
+      3,
+      () => {
+        const b = add(buf(1.1), snap(1500, 150), 0, 1.1);
+        add(b, sweep(0.4, 190, 70, 11, 0.4), 0, 1.3);
+        for (let i = 0; i < 6; i++) add(b, stone(R(260, 760), 0.2), i * 0.012, 0.8);
+        add(b, grains(0.8, 16, () => stone(R(500, 1500), 0.07), 0.9, 0.8), 0.08, 0.35);
+        return add(b, bell(293.7, 1, 4), 0.01, 0.7);
+      },
+      0.3,
+      3,
+    ],
+    // 37 racha: dos campanadas que suben
+    37: [1, () => add(bell(440, 1.5, 2.2), bell(587.3, 1.4, 2.2), 0.11, 0.9), 0.45, -2],
+    // 38 corazón: solo se oye cuando te queda poca vida
+    38: [2, () => add(sweep(0.5, 96, 58, 15, 0.5), sweep(0.3, 84, 52, 17, 0.5), 0.19, 0.7), 0.05, -5],
     // ambiente: gota, cadena, susurro, lamento
     40: [4, () => add(sweep(0.16, R(900, 1500), R(1700, 2400), 34), env(filt(noise(0.03), 'hp', 3000), dec(200)), 0, 0.3), 0.95, -21],
     41: [3, () => grains(1.6, 13, () => metal(R(800, 1700), 0.14, 34), 0.9, 1), 0.85, -24],
@@ -918,7 +951,7 @@ const SND = (() => {
   }
   // ── masterización: cada toma sale con el mismo reparto de graves y agudos y la misma sonoridad,
   //    así que el nivel de la tabla significa lo mismo para una campana que para un trueno
-  const HEAVY = { 5: 0.45, 8: 0.5, 18: 0.4, 24: 0.45, 25: 0.45, 29: 0.5, 31: 0.5 };
+  const HEAVY = { 5: 0.45, 8: 0.5, 18: 0.4, 24: 0.45, 25: 0.45, 29: 0.5, 31: 0.5, 36: 0.35, 38: 0.6 };
   const power = (b) => b.reduce((a, v) => a + v * v, 0);
   // el oído pesa poco los graves y algo más los medios altos; manda el tramo más fuerte de 90 ms
   function loudness(b) {
@@ -963,6 +996,10 @@ const SND = (() => {
   // prioridad de cada sonido: si no caben todos, el importante le quita la voz al que menos importa
   const PRI = {
       34: 4,
+      35: 4,
+      36: 4,
+      37: 3,
+      38: 3,
       12: 4,
       15: 4,
       24: 4,
@@ -1229,7 +1266,7 @@ const SND = (() => {
     crowd += CROWD[id] || 0;
     const s = ac.createBufferSource(),
       g = ac.createGain(),
-      tuned = [2, 14, 15, 16, 17, 25, 28, 31, 23, 34].includes(+id);
+      tuned = [2, 14, 15, 16, 17, 25, 28, 31, 23, 34, 35, 36, 37].includes(+id);
     let n0 = (Math.random() * k.length) | 0;
     if (n0 === prev[id]) n0 = (n0 + 1) % k.length; // nunca dos veces seguidas la misma toma
     prev[id] = n0;
@@ -1631,7 +1668,8 @@ const SND = (() => {
     bar++;
   }
 
-  let ambT = 4,
+  let beatT = 0,
+    ambT = 4,
     stepT = 0,
     walkT = 0,
     near = -1,
@@ -1671,6 +1709,14 @@ const SND = (() => {
       }
     }
     if (!s.walk) walkT = Math.max(0, walkT - (s.dt || 0.016) * 2);
+    // el corazón se acelera según baja la vida
+    if (s.low > 0 && on.sfx) {
+      beatT -= s.dt || 0.016;
+      if (beatT <= 0) {
+        beatT = 1.05 - s.low * 0.45;
+        play(38, 0.5 + s.low * 0.5);
+      }
+    } else beatT = 0;
     ambT -= s.dt || 0.016;
     if (ambT <= 0 && s.play) {
       ambT = R(3, 9);

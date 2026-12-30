@@ -22,6 +22,7 @@ const ART = (() => {
       roll = 0,
       warm = [1.7, 1.25, 0.8],
       fill = 0.05,
+      edge = 0.22,
     },
   ) {
     const S = size,
@@ -50,13 +51,21 @@ const ART = (() => {
         const d = Math.max(0, n[0] * light[0] + n[1] * light[1] + n[2] * light[2]),
           df = d * (0.35 + 0.65 * d),
           hl = Math.pow(d, 14) * 0.5,
-          rim = Math.pow(1 - Math.max(0, n[2]), 3) * Math.max(0, n[0]) * 0.22,
+          rim = Math.pow(1 - Math.max(0, n[2]), 3) * Math.max(0, n[0]) * edge,
           e = v[o + 9],
-          t = v[o + 11];
+          t = v[o + 11],
+          // oro y acero reflejan: horizonte oscuro y golpe de luz, como en la partida
+          R = v[o + 6],
+          Bl = v[o + 8],
+          au = t < 0.5 && e < 0.05 && R > 0.34 && R > Bl * 2,
+          fe = t < 0.5 && e < 0.05 && R > 0.26 && R < 0.8 && Math.abs(R - Bl) < 0.06,
+          rf = (2 * n[2] * (-0.35 * n[0] + 0.85 * n[1] + 0.35 * n[2]) - 0.35) / 0.984,
+          mt = au || fe ? 0.3 + 1.5 * Math.pow(Math.max(0, rf), 1.6) + (rf < -0.35 ? 0.35 : 0) : 0,
+          mw = au ? [1.15, 0.98, 0.7] : [1.02, 0.98, 0.98];
         C.push(
           [0, 1, 2].map(
             (m) =>
-              v[o + 6 + m] * (1 - t + t * tint[m] * 1.9) * (fill + df * warm[m]) +
+              v[o + 6 + m] * (1 - t + t * tint[m] * 1.9) * (mt ? fill + (mt * 0.75 + df * 0.5) * mw[m] : fill + df * warm[m]) +
               hl * warm[m] * 0.35 +
               rim * [0.5, 0.6, 0.8][m] +
               v[o + 6 + m] * (1 - t + t * tint[m] * 1.5) * e,
@@ -328,6 +337,72 @@ const ART = (() => {
     line(g, p, 2, c);
     line(g, p, 1, '#ffffff');
     return p;
+  };
+  // nimbo de santo: quince rayos, doble aro y resplandor
+  const nimbus = (g, x, y, r, n = 15, arc = 2.42) => {
+    glow(g, x, y, r * 1.25, '#8a4c15', 0.8);
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * 2 * arc - arc,
+        l = i % 2 ? r * 0.78 : r,
+        p = (q, k) => [x + Math.sin(a + q) * k, y - Math.cos(a + q) * k];
+      for (const [w, c] of [
+        [0.11, '#8a4c15'],
+        [0.05, i % 2 ? '#d28a2b' : '#f8cd72'],
+      ]) {
+        g.fillStyle = c;
+        g.beginPath();
+        g.moveTo(...p(-w, r * 0.55));
+        g.lineTo(...p(0, l));
+        g.lineTo(...p(w, r * 0.55));
+        g.fill();
+      }
+    }
+    for (const [k, w, c] of [
+      [0.5, 2.4, '#8a4c15'],
+      [0.5, 1.1, '#fee9ab'],
+      [0.38, 1, '#b0681c'],
+    ]) {
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.beginPath();
+      g.arc(x, y, r * k, 0, TAU);
+      g.stroke();
+    }
+  };
+  // orla grabada: marco fino, esquinas de hoja y ráfaga de fondo según la rareza
+  const engrave = (g, S, c, rays = 0) => {
+    g.strokeStyle = c;
+    if (rays) {
+      g.globalAlpha = 0.24;
+      g.fillStyle = c;
+      for (let i = 0; i < rays; i++) {
+        const a = (i / rays) * TAU,
+          w = Math.PI / rays / 2;
+        g.beginPath();
+        g.moveTo(S / 2, S / 2);
+        g.lineTo(S / 2 + Math.cos(a - w) * S, S / 2 + Math.sin(a - w) * S);
+        g.lineTo(S / 2 + Math.cos(a + w) * S, S / 2 + Math.sin(a + w) * S);
+        g.fill();
+      }
+    }
+    g.globalAlpha = 0.75;
+    g.lineWidth = 1;
+    g.strokeRect(2.5, 2.5, S - 5, S - 5);
+    for (const [x, y, u, v] of [
+      [0, 0, 1, 1],
+      [S, 0, -1, 1],
+      [0, S, 1, -1],
+      [S, S, -1, -1],
+    ]) {
+      g.beginPath();
+      g.arc(x + u * 6, y + v * 6, 4, 0, TAU);
+      g.moveTo(x + u * 10, y + v * 4);
+      g.quadraticCurveTo(x + u * 16, y + v * 4, x + u * 17, y + v * 9);
+      g.moveTo(x + u * 4, y + v * 10);
+      g.quadraticCurveTo(x + u * 4, y + v * 16, x + u * 9, y + v * 17);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
   };
   const spr = (key, o) => raster(MODELS.mesh(key), o);
   const ground = (g, S, c = '#1e1813') => {
@@ -646,7 +721,7 @@ const ART = (() => {
     urls = {};
   function icon(key) {
     if (cache[key]) return cache[key];
-    const S = 48;
+    const S = 64;
     let c;
     if (key[0] === 's' && key.length < 4 && key !== 'star') c = paint(S, SK[+key.slice(1)]);
     else if (key[0] === 'u') {
@@ -661,17 +736,18 @@ const ART = (() => {
       c = paint(S, (g) => {
         back(g, S, ...RARC[r]);
         const q = rnd(b * 7 + s * 13 + 5);
-        for (let i = 0; i < 10; i++) glow(g, q() * S, q() * S, 2 + q() * 7, RARC[r][0], 0.35);
+        for (let i = 0; i < 10; i++) glow(g, q() * S, q() * S, 2 + q() * 9, RARC[r][0], 0.35);
+        engrave(g, S, ['#4d3b28', '#4a8cc4', '#d28a2b', '#f07c1c'][r], [0, 0, 16, 24][r]);
       });
       const g = ctx(c),
         spz = [
-          { scale: 26, cy: 0.9, roll: -0.78, yaw: -0.5, pitch: 0 },
-          { scale: 66, cy: 0.3, yaw: -0.5, pitch: 0.16 },
-          { scale: 38, cy: 0.5, yaw: -0.4, pitch: 0.12 },
-          { scale: 52, cy: 0.36, yaw: -0.4, pitch: 0.15 },
-          { scale: 52, cy: 0.36, yaw: -0.8, pitch: 0.2 },
-          { scale: 46, cy: 0.44, yaw: -0.25, pitch: 0.05 },
-          { scale: 74, cy: 0.27, yaw: -0.55, pitch: 0.42 },
+          { scale: 35, cy: 0.9, roll: -0.78, yaw: -0.5, pitch: 0 },
+          { scale: 86, cy: 0.3, yaw: -0.5, pitch: 0.16 },
+          { scale: 51, cy: 0.5, yaw: -0.4, pitch: 0.12 },
+          { scale: 69, cy: 0.36, yaw: -0.4, pitch: 0.15 },
+          { scale: 69, cy: 0.36, yaw: -0.8, pitch: 0.2 },
+          { scale: 61, cy: 0.44, yaw: -0.25, pitch: 0.05 },
+          { scale: 98, cy: 0.27, yaw: -0.55, pitch: 0.42 },
         ][s];
       const sp = raster(MODELS.item(s, b, u), {
         size: S,
@@ -689,7 +765,7 @@ const ART = (() => {
       });
       g.globalAlpha = 0.55;
       g.filter = 'brightness(0)';
-      g.drawImage(sp, 2, 3);
+      g.drawImage(sp, 3, 4);
       g.filter = 'none';
       g.globalAlpha = 1;
       if (u >= 0) for (let i = 0; i < 3; i++) glow(g, S * 0.5, S * 0.5, S * 0.4, '#943a0c', 0.3);
@@ -1275,5 +1351,5 @@ const ART = (() => {
     put('fr-iron', frame(16, 'dim', 6));
     put('tile', retablo().tile);
   }
-  return { door, raster, icon, url, img, itemKey, frame, ring, orb, tenebrario, retablo, install, cover, RAMP, cv, ctx, glow, spr };
+  return { nimbus, door, raster, icon, url, img, itemKey, frame, ring, orb, tenebrario, retablo, install, cover, RAMP, cv, ctx, glow, spr };
 })();

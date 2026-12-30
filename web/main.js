@@ -101,7 +101,7 @@
 
   // ── controles
   const keys = {},
-    mouse = { x: 0, y: 0, b: 0 },
+    mouse = { x: 0, y: 0, b: 0, on: false },
     btn = {},
     aim = { on: false, x: 0, y: 0 };
   let stick = null;
@@ -177,6 +177,7 @@
     if (e.pointerType === 'mouse') {
       mouse.x = e.clientX;
       mouse.y = e.clientY;
+      mouse.on = true;
     }
     if (stick && e.pointerId === stick.id) {
       let dx = e.clientX - stick.x,
@@ -303,8 +304,9 @@
       m = 1;
       ax = aim.x;
       ay = aim.y;
-    } else if (!touch && (mouse.b || keys.KeyQ || keys.KeyE)) {
-      m = 2;
+    } else if (!touch && mouse.on) {
+      // 2: apunta el jugador · 3: el cursor solo orienta y el ataque automático elige
+      m = mouse.b || keys.KeyQ || keys.KeyE ? 2 : 3;
       [ax, ay] = GFX.unproject(mouse.x / VW, mouse.y / VH);
     }
     w.input(x, y, ax, ay, m, b);
@@ -429,7 +431,17 @@
     bo.hidden = h[13] < 0;
     if (h[13] >= 0) {
       put(bo.firstElementChild, TXT.boss(h[6], h[14] - 8));
-      bo.querySelector('i').style.width = h[13] * 100 + '%';
+      const [ghost, life, brk] = bo.querySelectorAll('u, i');
+      ghost.style.width = life.style.width = h[13] * 100 + '%';
+      brk.style.width = (h[47] > 0 ? h[47] : h[46]) * 100 + '%';
+      bo.classList.toggle('broken', h[47] > 0);
+    }
+    const sk = $('#streak');
+    sk.hidden = h[48] < 5;
+    if (!sk.hidden) {
+      put(sk.children[0], String(h[48]));
+      put(sk.children[1], TXT.streak);
+      sk.children[2].style.width = h[49] * 100 + '%';
     }
     const nt = $('#nav [data-p=tree]'),
       nb = $('#nav [data-p=gear]');
@@ -464,6 +476,10 @@
       g2.fillRect(X - W / 2 - 1, Y - 1, W + 2, r === 2 ? 7 : 5);
       g2.fillStyle = r === 2 ? '#ffcf4a' : r === 1 ? '#7f9cff' : '#d23a42';
       g2.fillRect(X - W / 2, Y, W * B[i + 3], r === 2 ? 5 : 3);
+      if (r === 2 && B[i + 7] > 0) {
+        g2.fillStyle = B[i + 7] > 1 ? '#fff6d8' : '#e8894a';
+        g2.fillRect(X - W / 2, Y + 7, W * Math.min(1, B[i + 7]), 2);
+      }
       if (r === 2) {
         const m = B[i + 5],
           n = TXT.emod.filter((_, k) => (m >> k) & 1).join(', ');
@@ -515,13 +531,13 @@
         [x, y] = GFX.project(T[i], T[i + 2], T[i + 1]),
         a = Math.min(1, (0.8 - t) * 3),
         pop = k === 1 ? 1 + Math.max(0, 0.18 - t) * 4 : 1;
-      const s = (k === 1 ? 25 : k === 2 ? 21 : 17) * pop;
+      const s = (k === 1 ? 25 : k > 5 ? 23 : k === 2 ? 21 : 17) * pop;
       g2.globalAlpha = a;
       g2.font = `${Math.round(s * 1.35)}px "Jacquard 12",serif`;
-      const tx = k === 5 ? TXT.dodged : (k === 3 || k === 4 ? '+' : '') + TXT.num(T[i + 3]);
+      const tx = k === 7 ? TXT.perfect : k === 6 ? TXT.broken : k === 5 ? TXT.dodged : (k === 3 || k === 4 ? '+' : '') + TXT.num(T[i + 3]);
       g2.fillStyle = '#000';
       g2.fillText(tx, x * VW + 1.5, y * VH + 1.5);
-      g2.fillStyle = ['#fff6e6', '#ffd23f', '#ff5a5f', '#7dff9a', '#ff9a5a', '#cfd8ff'][k];
+      g2.fillStyle = ['#fff6e6', '#ffd23f', '#ff5a5f', '#7dff9a', '#ff9a5a', '#cfd8ff', '#ffb35a', '#bfe9ff'][k];
       g2.fillText(tx, x * VW, y * VH);
     }
     g2.globalAlpha = 1;
@@ -575,11 +591,13 @@
       else if (k === 3) toast(...TXT.tPurged, '', 1);
       else if (k === 4) toast(...TXT.tFull, '#ff7a7a');
       else if (k === 5) {
-        toast(...TXT.tBoss, RC[2], 1);
+        toast(TXT.tBoss[0], TXT.bossEnd[(F(40)[6] / 5 - 1) % 4], RC[2], 1);
+        toast(TXT.tBoss[1], '');
       } else if (k === 6) toast(TXT.buffs[a][0], TXT.buffs[a][1], RC[4], 1);
       else if (k === 7) toast(TXT.boss(F(40)[6], a - 8), TXT.bossQ[a - 8][0], '#ff6b70', 1);
       else if (k === 12) toast(TXT.boss(F(40)[6], a - 8).split(',')[0], TXT.bossQ[a - 8][1], '#ff6b70', 1);
       else if (k === 10) toast(TXT.tDark[0], TXT.tDark[1](a), '#a9c6d8', 1);
+      else if (k === 13) toast(...TXT.tStreak(a), '#f8cd72', 1);
       else if (k === 11) toast(TXT.tCrash, '', '#f8cd72', 1);
       else if (k === 9) toast(...TXT.tTear, RC[5]);
       else if (k === 8) {
@@ -690,11 +708,13 @@
       b.onclick = () => {
         cls = i;
         [...$('#cls').children].forEach((q, k) => q.classList.toggle('on', k === i));
+        put($('#vow'), TXT.vows[cls]);
       };
     });
     const show = (v) => {
-      $('#cls').hidden = !v;
+      $('#cls').hidden = $('#vow').hidden = !v;
     };
+    put($('#vow'), TXT.vows[cls]);
     show(!has);
     if (has)
       $('#cont').onclick = () => {
@@ -730,8 +750,8 @@
       geo = geo || MODELS.build().slice(0, 3);
       pcache[i] = ART.raster(geo[i], {
         size: S,
-        scale: 45,
-        cy: 1.08,
+        scale: 50,
+        cy: 1.0,
         yaw: -0.45,
         pitch: 0.16,
         tint: [
@@ -740,7 +760,8 @@
           [0.56, 0.08, 0.07],
         ][i],
         warm: [1.75, 1.25, 0.8],
-        fill: 0.03,
+        fill: 0.04,
+        edge: 0.9,
       });
     }
     const b = g.createRadialGradient(20, 32, 2, 28, 38, 58);
@@ -758,6 +779,13 @@
       g.fillRect(x + 1, 55 - x, 1, 4);
       ART.glow(g, x + 1, 56 - x, 14, '#c9560f', 0.7);
     }
+    // nimbo de quince rayos tras la cabeza y una sombra arrojada que despega la figura
+    ART.nimbus(g, 41, 25, 36);
+    g.globalAlpha = 0.6;
+    g.filter = 'brightness(0)';
+    g.drawImage(pcache[i], 3, 2);
+    g.filter = 'none';
+    g.globalAlpha = 1;
     g.drawImage(pcache[i], 0, 0);
     g.putImageData(PAL.quantize(g.getImageData(0, 0, S, S), 18), 0, 0);
   }
@@ -868,6 +896,7 @@
       dark: mode === 'play' && h[42],
       walk: mode === 'play' && run && h[43] && !h[44] && !h[19],
       play: mode === 'play',
+      low: mode === 'play' && run && !h[19] && h[0] / h[1] < 0.35 ? 1 - h[0] / h[1] / 0.35 : 0,
       dt,
     });
   }

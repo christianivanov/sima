@@ -50,7 +50,7 @@ pub extern "C" fn input(mx: f32, my: f32, ax: f32, ay: f32, mode: f32, btn: u32)
         g.btn = btn;
     }
 }
-/// 0..31 mallas, 32 fx, 33 suelo, 34 luces, 35 textos, 36 sonidos, 37 eventos, 38 barras, 39 etiquetas, 40 hud, 41 temporal
+/// 0..31 mallas, 32 fx, 33 suelo, 34 luces, 35 textos, 36 sonidos, 37 eventos, 38 barras, 39 etiquetas, 40 hud, 41 temporal, 42 ondas
 #[no_mangle]
 pub extern "C" fn buf(k: usize) -> *const f32 {
     let g = g();
@@ -65,6 +65,7 @@ pub extern "C" fn buf(k: usize) -> *const f32 {
         38 => g.bars.as_ptr(),
         39 => g.labels.as_ptr(),
         40 => g.hud.as_ptr(),
+        42 => g.wv.as_ptr(),
         _ => unsafe { FB.as_ptr() },
     }
 }
@@ -81,7 +82,8 @@ pub extern "C" fn len(k: usize) -> usize {
         37 => g.ev.len(),
         38 => g.bars.len(),
         39 => g.labels.len(),
-        40 => 48,
+        40 => NHUD,
+        42 => g.wv.len(),
         _ => unsafe { FB.len() },
     }
 }
@@ -334,6 +336,68 @@ mod tests {
                 n += 1;
                 assert!(n < 40_000);
             }
+        }
+    }
+    /// Deja la planta vacía y al héroe en la salida, para probar una sola cosa cada vez.
+    fn arena(class: u8) -> Game {
+        let mut g = Game::new(class, 7);
+        g.enter(1, 0, 0);
+        g.en.clear();
+        g
+    }
+    #[test]
+    fn heavy_damage_staggers_and_a_staggered_enemy_takes_more() {
+        let mut g = arena(0);
+        let (x, y) = (g.x, g.y);
+        g.spawn(0, x + 1.5, y, 2, 0, false);
+        let h = Hit { d: [g.en[0].max * 0.3, 0., 0., 0.], ..Default::default() };
+        g.strike(0, &h, 1., 1., 0.);
+        let first = g.en[0].max - g.en[0].hp;
+        assert_eq!(g.en[0].brkt, 0.);
+        g.strike(0, &h, 1., 1., 0.);
+        assert!(g.en[0].brkt > 0., "se rompe al pasar del umbral");
+        let before = g.en[0].hp;
+        g.strike(0, &h, 1., 1., 0.);
+        assert!(before - g.en[0].hp > first * 1.25);
+    }
+    #[test]
+    fn a_last_moment_dodge_lights_candles_only_once() {
+        let mut g = arena(0);
+        g.btn = 16;
+        g.step(1. / 60.);
+        let (hp, candles) = (g.hp, g.souls);
+        g.hurt_player(50., 0, g.x + 1., g.y);
+        assert_eq!(g.hp, hp);
+        assert!(g.souls > candles);
+        let once = g.souls;
+        g.hurt_player(50., 0, g.x + 1., g.y);
+        assert_eq!(g.souls, once);
+    }
+    #[test]
+    fn an_early_dodge_press_is_remembered() {
+        let mut g = arena(0);
+        g.btn = 16;
+        g.step(1. / 60.);
+        g.btn = 0;
+        while g.hud[11] * 1.5 > 0.1 {
+            g.step(1. / 60.);
+        }
+        // se pulsa y se suelta antes de que la esquiva esté lista
+        g.btn = 16;
+        g.step(1. / 60.);
+        assert_eq!(g.hud[44], 0.);
+        g.btn = 0;
+        assert!((0..10).any(|_| {
+            g.step(1. / 60.);
+            g.hud[44] > 0.
+        }));
+    }
+    #[test]
+    fn numbers_stay_finite_at_absurd_depths() {
+        for depth in [399, 400, 401, 5000, 200_000] {
+            let mut g = Game::new(0, 3);
+            g.enter(depth, 0, 0);
+            assert!(g.en.iter().all(|e| e.hp.is_finite() && e.dmg.is_finite() && e.hp > 0.), "planta {depth}");
         }
     }
     #[test]
