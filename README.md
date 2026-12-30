@@ -29,6 +29,23 @@ Most games light the scene once the rules are done. In Sima the light **is** one
 
 There are no trigger volumes and no hand-placed zones. Throw a fireball into a corner and whoever is hiding there really is lit. When a brazier dies in the middle of a vigil, the dark it leaves behind is real cover.
 
+```mermaid
+flowchart LR
+  R(["Rust core<br/>60 steps a second"]) -->|"walls, lights, bodies"| C["Radiance cascades<br/>on the GPU"]
+  C --> L["Light map"]
+  L --> P["The picture"]
+  L -->|"32×32 copy, a few frames later"| D{"Who is exposed?<br/>Who is hidden?"}
+  D -->|"damage, stealth, ambush"| R
+```
+
+The loop closes. What you see and what the rules know come from the same solution, so they cannot disagree by more than a few frames:
+
+```rust
+let exposed = self.exposed(ex, ey);                  // read from the light the GPU solved
+let ambush = !self.en[i].awake && self.veil > 0.5;   // you were in the dark and they never noticed
+let grace = self.boon_dmg() * if exposed { 1.25 } else { 1. } * if ambush { 2.5 } else { 1. };
+```
+
 ### You can blow out the light
 
 Every kill lights a candle, and every candle adds a ray to the golden halo behind your head. Blow them out and the room goes black. What you killed stands up as shadows, and the horde turns on them instead of you. The candles burn down one by one, and the last one goes off like thunder.
@@ -56,6 +73,16 @@ It comes from *Tenebrae*, the Holy Week service where candles are put out one at
 
 Nothing here is a mock-up: press <kbd>F2</kbd> in game to walk through these buffers live. Times are GPU milliseconds on the integrated graphics of a 2017 laptop.
 
+| Pass | GPU time | What it buys |
+|---|--:|---|
+| Emitters, cascades, light map | 1.1 ms | Global illumination for any number of lights |
+| Projected shadows | 0.6 ms | The horde's own silhouettes, thrown by your torch |
+| Reflection | 1.9 ms | Flooded floors, and nothing at all in dry zones |
+| Scene | 4.0 ms | Every creature, wall and tile, with normals for the ink |
+| Fog and particles | 3.1 ms | Air that takes light, and 12,288 sparks |
+| Glow and particle physics | 0.2 ms | |
+| **Whole frame** | **10.9 ms** | **60 fps with the vertical sync on** |
+
 ### Light: radiance cascades in flatland
 
 Many probes with a few short rays, few probes with many long ones, merged from the outside in. A top-down game is close to the ideal case, because light can be solved in the plane of the floor.
@@ -66,6 +93,20 @@ Many probes with a few short rays, few probes with many long ones, merged from t
 | 1 | 4 | 16 | 2 – 10 | 7 |
 | 2 | 8 | 64 | 10 – 42 | 12 |
 | 3 | 16 | 256 | 42 – 170 | 16 |
+
+The heart of it is a short march, run once per ray. Whatever a ray does not hit is answered by the cascade above:
+
+```wgsl
+for (var i = 0; i < n; i++) {
+  let q = (pc + d * (t0 + (f32(i) + .5) * st)) / N;
+  if (any(q < vec2f(0)) || any(q > vec2f(1))) { break; }
+  let e = textureSampleLevel(tA, lin, q, lod);          // what burns here, and how much it blocks
+  let a = min(e.a, .999); let tr = pow(1. - a, st);
+  rad += T * e.rgb * select(st, (1. - tr) / max(a, 1e-4), a > .004);
+  T *= tr * exp(-fk * st);                              // the mist eats some of it on the way
+  if (T < .01) { break; }
+}
+```
 
 - **Fixed cost.** Each cascade is one 256×256 compute dispatch. Ten fireballs or two hundred, the bill is the same.
 - **Bounce light for free.** Walls re-emit what the previous frame's light map gave them, tinted by the zone. That feedback gives multiple bounces with no extra passes.
@@ -124,6 +165,16 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 - **One flow field for the whole horde.** A single breadth-first search from the player, instead of a path per enemy.
 - **Bones live in the vertex shader.** Every vertex carries its bone and pivot, so a crowd costs one instanced draw per species.
 - **A frame budget that knows what to drop.** Reflections go first, then light refresh rate, then projected shadows, and only then resolution.
+
+### The hard parts
+
+| Problem | Answer |
+|---|---|
+| Reading the GPU back stalls the frame | Nobody waits. The copy is mapped when it is ready, the rules stay neutral until it arrives, and a reading from the previous floor is thrown away |
+| A smooth camera makes pixel art crawl | The world only moves in whole pixels, and the canvas slides by the fraction that is left |
+| Light probes swim when the view moves | The light map travels in whole probe steps, never in between |
+| Endless floors overflow their own numbers | Growth turns linear at floor 400, and a test walks floor 1,000,001 |
+| Hundreds of things can die in the same step, by any hand | A test plays all eleven skills through vigils and bosses, looking for the one that breaks the core |
 
 ## For people who read tooltips
 
