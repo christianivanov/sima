@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sima</title>
+    <meta
+      name="description"
+      content="Sima is an endless action RPG that runs in a browser tab. Procedural dungeons, linked skill gems, an infinite passive tree and dynamic light you can blow out, so the shadows of your dead fight for you. Rust and WebGL2, no engine, no asset files."
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@400;600;800&family=Jacquard+12&family=Jacquard+24&family=Alegreya+Sans:wght@400;500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas id="gl"></canvas><canvas id="ov"></canvas>
+
+    <div id="hud" hidden>
+      <div id="orbs">
+        <canvas id="olife" width="200" height="200"></canvas><canvas id="omana" width="200" height="200"></canvas><span id="nlife"></span
+        ><span id="nmana"></span>
+      </div>
+      <div id="xp"><i></i></div>
+      <div id="where">
+        <b id="floor"></b><span id="place"></span>
+        <div id="purge"><i></i></div>
+        <div id="buffs"></div>
+      </div>
+      <div id="boss" hidden>
+        <b></b>
+        <div><i></i></div>
+      </div>
+      <canvas id="map" width="64" height="64"></canvas>
+      <nav id="nav">
+        <button data-p="gear" aria-label="Gear"></button><button data-p="gems" aria-label="Gems"></button
+        ><button data-p="tree" aria-label="Altarpiece"></button><button data-p="opts" aria-label="Settings"></button>
+      </nav>
+      <div id="skills"></div>
+      <div id="toast" aria-live="polite"></div>
+      <button id="enter" hidden></button>
+    </div>
+    <div id="stick" hidden><i></i></div>
+
+    <section id="title">
+      <canvas id="cover" aria-hidden="true"></canvas>
+      <h1>Sima</h1>
+      <p></p>
+      <div id="cls"></div>
+      <div id="go"></div>
+      <div id="lang"></div>
+    </section>
+    <section id="panel" hidden></section>
+    <section id="doors" hidden></section>
+    <section id="dead" hidden>
+      <h2></h2>
+      <p id="deadp"></p>
+      <button class="big" id="again"></button>
+    </section>
+    <div id="err" hidden></div>
+
+    <script src="core.js"></script>
+    <script src="palette.js"></script>
+    <script src="models.js"></script>
+    <script src="gl.js"></script>
+    <script src="lang.js"></script>
+    <script src="text.js"></script>
+    <script src="art.js"></script>
+    <script src="audio.js"></script>
+    <script src="ui.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>
