@@ -3,7 +3,7 @@
 <h3 align="center">A bottomless baroque action RPG that fits in a browser tab.</h3>
 
 <p align="center">
-  A 385 KB Rust core with <b>zero dependencies</b>. A hand-written <b>WebGPU</b> renderer.<br>
+  A 385 KB Rust core with <b>zero dependencies</b>. A custom <b>WebGPU</b> renderer.<br>
   No engine, no image files, no 3D models, no audio files. Everything you see and hear is computed.
 </p>
 
