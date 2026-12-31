@@ -1148,7 +1148,8 @@
       acc += dt;
       if (++frames >= 50) {
         const ms = (acc / frames) * 1000;
-        if (ms > 21 && tier < 4 && !opt.q) {
+        // a la primera caída pequeña basta con refrescar el reflejo la mitad de veces, que no se nota
+        if ((ms > 21 ? tier < 4 : ms > 18.2 && tier < 1) && !opt.q) {
           if (++slowN >= 2) {
             // se va soltando lastre por orden: reflejos, refresco de la luz, sombras y, lo último, resolución
             tier++;
