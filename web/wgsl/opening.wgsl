@@ -18,33 +18,6 @@ fn rot(v: vec2f, a: f32) -> vec2f { let s = sin(a); let c = cos(a); return v * m
 fn mn(a: vec2f, d: f32, m: f32) -> vec2f { return select(a, vec2f(d, m), d < a.x); }
 // 1 hueso 2 oro 4 paño 5 piedra 6 cera 7 hábito 8 gema 9 ojo 10 piel 11 noche
 
-// ── la Muerte coronada
-fn skull(P: vec3f) -> vec2f {
-  var r = vec2f(1e3, 0.); let p = P; let q = vec3f(abs(p.x), p.yz);
-  let B = length(p - vec3f(0, .2, 0)) - 1.45; if (B > .3) { return vec2f(B, 1.); }
-  var d = el(p - vec3f(0, .28, -.12), vec3f(.66, .60, .74));
-  d = su(d, el(vec3f(rot(q.xy, -.30), q.z) - vec3f(.17, .245, .45), vec3f(.32, .095, .21)), .16);
-  d = su(d, el(p - vec3f(0, -.14, .34), vec3f(.36, .36, .28)), .16);
-  d = su(d, cap(q, vec3f(.27, -.14, .56), vec3f(.57, -.03, .10), .085, .06), .09);
-  d = su(d, el(p - vec3f(0, -.37, .44), vec3f(.25, .14, .20)), .12);
-  d = cut(d, el(q - vec3f(.71, .10, .26), vec3f(.15, .28, .32)), .12);
-  var e = q - vec3f(.235, .045, .66); e = vec3f(rot(e.xy, -.42), e.z); d = cut(d, el(e, vec3f(.185, .135, .34)), .05);
-  let n = vec3f(q.x - .035, p.y + .185, p.z - .70); d = cut(d, el(n, vec3f(.055 + .10 * max(0., -n.y), .125, .2)), .03);
-  d = cut(d, el(q - vec3f(.36, -.33, .50), vec3f(.10, .12, .14)), .08);
-  var j = cap(q, vec3f(.52, -.12, .04), vec3f(.44, -.56, .14), .075, .085); j = su(j, cap(q, vec3f(.44, -.56, .14), vec3f(.15, -.76, .50), .085, .095), .08); j = su(j, el(p - vec3f(0, -.78, .52), vec3f(.19, .10, .12)), .08);
-  d = min(d, j);
-  let a = atan2(p.x, p.z - .28); let k = clamp(floor(a / .21 + .5), -4., 4.) * .21; let c = vec2f(sin(k), cos(k)); let w = .030 - .006 * abs(k);
-  d = su(d, cap(vec3f(p.x - c.x * .245, p.y, p.z - .28 - c.y * .30), vec3f(0, -.42, 0), vec3f(0, -.55, -.01), w, w * .6), .02);
-  d = su(d, cap(vec3f(p.x - c.x * .205, p.y, p.z - .28 - c.y * .29), vec3f(0, -.74, 0), vec3f(0, -.625, 0), w, w * .55), .02);
-  d += .010 * vn(p.xy * 9. + p.z * 7.) + .018 * sm(.03, 0., abs(vn(p.xy * 2.6 + p.z * 1.7 + 4.) - .5)) * step(.1, p.y);
-  r = mn(r, d, 1.); r = mn(r, length(q - vec3f(.225, .045, .36)) - .030, 9.);
-  var z = p - vec3f(0, .52, -.06); z = vec3f(z.x, rot(z.yz, .10)); z.z /= 1.06; let R1 = length(z.xz); let A = atan2(z.x, z.z);
-  var b = max(abs(R1 - .69 - .02 * sin(z.y * 20.)) - .028, abs(z.y - .03) - .115); b = min(b, length(vec2f(R1 - .705, z.y + .08)) - .035); b = min(b, length(vec2f(R1 - .705, z.y - .14)) - .03);
-  let T = PI2 / 15.; let id = floor(A / T + .5); let sa = A - T * id; var v = vec3f(sin(sa) * R1, z.y - .14, cos(sa) * R1 - .70); let H = .30 + .16 * max(0., cos(A)) + .08 * step(.5, fract(id * .5)); let tt = clamp(v.y / H, 0., 1.);
-  v.z -= .10 * tt * tt; b = min(b, max((length(vec2f(v.x, v.z * 2.2)) - .098 * (1. - tt) * (1. + .7 * sin(tt * 3.14)) - .006) * .62, max(v.y - H, -v.y - .05))); b = min(b, length(v - vec3f(0, H + .01, 0)) - .034);
-  r = mn(r, b * .8, 2.); r = mn(r, length(vec3f(sin(sa) * R1, z.y - .03, (cos(sa) * R1 - .725) * 1.4)) - .052, 8.);
-  return r;
-}
 // ── un hermano, con los pies en el origen y mirando a +z
 fn monk(p: vec3f, sw: f32) -> vec2f {
   let y = clamp(p.y / 1.38, 0., 1.); let a = atan2(p.x, p.z); let q = vec3f(abs(p.x), p.yz);
@@ -90,30 +63,47 @@ fn map0(P: vec3f) -> vec2f {
 }
 fn lk(k: f32) -> vec3f { let s = sk(k) + .465; return vec3f(D.x * s, yk(sk(k)) + 1.37, D.y * s); }
 
-// ── 1: en un abrir y cerrar de ojos
+// ── 1: el Matacandelas. Una campana por cabeza y, por cuerpo, la cera de todas las velas que ha apagado
 const F1 = vec3f(-.78, .30, .62);
+const BD = vec3f(-.690, -.500, .523); // hacia dónde mira la campana
+const BC = vec3f(1.20, 1.12, -.86); // su corona
+const EY = BC + BD * .93; // el ojo, dentro
+fn bell(P: vec3f) -> vec2f {
+  let v = P - BC; let h = dot(v, BD); let c = v - BD * h; let l = length(c); let B = length(v - BD * .6) - 1.25; if (B > .3) { return vec2f(B, 2.); }
+  let w = .50 + .05 * h + .34 * sm(.55, 1.30, h) * sm(.2, 1.3, h); var o = max((l - w) * .80, h - 1.28); o = max(o, .34 - h); o = min(o, el(vec3f(l, h - .36, 0.), vec3f(.515, .40, .515)));
+  let t = max((l - w + .075) * .80, .30 - h); o = max(o, -t);
+  // cordones, y una grieta que nadie soldó
+  o = min(o, (length(vec2f(l - w - .005, h - .46)) - .030) * .9); o = min(o, (length(vec2f(l - w - .005, h - .56)) - .018) * .9); o = min(o, (length(vec2f(l - w - .01, h - 1.02)) - .026) * .9); o = min(o, (length(vec2f(l - w + .03, h - 1.27)) - .055) * .9);
+  let up = normalize(cross(BD, vec3f(1., 0., .2))); let sd = cross(BD, up); let a = atan2(dot(c, sd), dot(c, up)); o = max(o, .020 * sm(.55, 1.2, h) + .004 - abs(a - 1.62 - .10 * sin(h * 17.) - .05 * sin(h * 41.)) * l - step(h, .62));
+  o -= .010 * sm(.60, .66, h) * sm(.96, .90, h) * sm(.42, .52, vn(vec2f(a * 9., h * 13.)));
+  return vec2f(o, select(2., 16., (l - w + .04 < 0. && h < 1.262) && h > .1));
+}
+// los cabos que le han quedado clavados en el lomo, y su altura
+fn stub(i: f32) -> vec4f { let x = .64 + .20 * i; let w = .30 + .52 * fract(i * .618); let v = (x - 1.55) / 1.62; return vec4f(x, -1.50 + 1.32 * sqrt(max(1. - v * v - w * w, 0.)), -1.05 + .84 * w, .20 + .34 * fract(i * .382 + .3)); }
 fn map1(P: vec3f) -> vec2f {
-  let o = u.k.y; let F = F1;
-  var z = P - vec3f(.62, .50, -.62); z = vec3f(rot(z.xz, -.50), z.y).xzy; z = vec3f(rot(z.xy, .10), z.z); var r = skull(z);
-  // cuello, costillas y manto rojo
-  for (var i = 0; i < 4; i++) { let f = f32(i); r = mn(r, el(P - vec3f(.80 + .03 * f, -.42 - .17 * f, -.80), vec3f(.15, .08, .15)), 1.); }
-  r = mn(r, cap(P, vec3f(.62, -.82, -.62), vec3f(-.30, -.98, -.75), .07, .05), 1.);
-  for (var i = 0; i < 4; i++) { let f = f32(i); let q = P - vec3f(.82, -1.02 - .20 * f, -.92); r = mn(r, (length(vec2f((length(q.xz / vec2f(.74 + .05 * f, .52)) - 1.) * .5, q.y + .16 * q.z)) - .04) * .8, 1.); }
-  { let f = .05 * sin(P.x * 11. + 3. * sin(P.y * 3.)) + .03 * sin(P.x * 23. + P.y * 6.); r = mn(r, (el(P - vec3f(1.55, -1.42, -1.05), vec3f(1.75, 1.40, .72)) + f) * .6, 4.); }
+  let o = u.k.y; let F = F1; var r = bell(P);
+  { let e = length(P - EY) - .385; r = mn(r, e, 13.); }
+  // cuello y lomo: cera que ha ido cayendo y cuajando en regueros
+  let dr = .050 * abs(sin(P.x * 7. + 1.7 * sin(P.y * 2.3))) + .022 * sin(P.x * 19. + 2. * sin(P.y * 5.)); var d = (el(P - vec3f(1.55, -1.42, -1.05), vec3f(1.62, 1.32, .84)) - dr) * .62;
+  d = su(d, cap(P, BC + BD * .05, vec3f(1.75, -.10, -1.35), .30, .52) - .018 * sin(P.y * 24. + P.x * 9.), .28);
+  if (d < .7) { let n = floor((P.x - .64) / .20 + .5); for (var i = -1.; i < 2.; i += 1.) { let q = stub(clamp(n + i, 0., 11.)); let b = q.xyz; let t = b + vec3f(.10 * sin(q.x * 9.), q.w, .05); d = su(d, cap(P, b - vec3f(0, .10, 0), t, .105, .060) * .9, .07); r = mn(r, cap(P, t, t + vec3f(.012, .080, 0), .014, .010), 15.); } } else { d = d - .35; }
+  // el cordón de la hermandad, al cuello
+  { let a = BC + vec3f(.17, -.02, -.10); let n = normalize(vec3f(.62, -.62, -.30)); let v = P - a - n * .10; let h = dot(v, n); let l = length(v - n * h); r = mn(r, (length(vec2f(l - .40, h)) - .048 + .012 * sin(atan2(v.y, v.z) * 22.)) * .8, 4.); r = mn(r, cap(P, a + vec3f(-.12, -.42, .30), a + vec3f(-.16, -1.02 , .52), .036, .042) * .9, 4.); r = mn(r, el(P - a - vec3f(-.16, -1.10, .54), vec3f(.075, .12, .075)), 4.); }
   // cirio en su candelero
   let c = P - vec3f(F.x, 0, F.z); r = mn(r, cyl(c, .088 + .012 * sin(P.y * 3.), -.95, F.y - .09) - .008, 6.); r = mn(r, cap(vec3f(c.x - .085, c.y, c.z - .03), vec3f(0, F.y - .12, 0), vec3f(0, F.y - .42, 0), .020, .030), 6.); r = mn(r, cap(vec3f(c.x + .05, c.y, c.z - .075), vec3f(0, F.y - .12, 0), vec3f(0, F.y - .62, 0), .016, .028), 6.);
   { var g = el(c + vec3f(0, .97, 0), vec3f(.24, .05, .24)); g = min(g, el(c + vec3f(0, 1.12, 0), vec3f(.10, .10, .10))); g = min(g, el(c + vec3f(0, 1.32, 0), vec3f(.15, .07, .15))); g = min(g, cyl(c, .055, -2.2, -1.)); g = min(g, el(c + vec3f(0, 1.62, 0), vec3f(.12, .16, .12))); r = mn(r, g * .9, 2.); }
-  // el brazo viene de abajo, dobla en la muñeca y la mano cae sobre la llama
-  let H = F + vec3f(.33, .31 + .42 * o, .02); let E = vec3f(.42, -.62 + .10 * o, .62); let q = P - F;
-  if (length(P - H) < 1.9) {
-    var d = min(cap(P, H + vec3f(.05, -.03, .03), E, .042, .06), cap(P, H + vec3f(.05, -.02, -.05), E + vec3f(.03, .02, -.09), .032, .045)); d = min(d, length(P - E) - .085); d = min(d, cap(P, E, vec3f(1.75, -.78, .05), .062, .085));
-    d = su(d, el(P - H, vec3f(.10, .065, .085)), .05);
+  // un brazo demasiado largo, de cera, que dobla en la muñeca y cae sobre la llama
+  let H = F + vec3f(.33, .31 + .42 * o, .02); let E = vec3f(.46, -.66 + .10 * o, .62); let q = P - F;
+  var g = su(cap(P, H + vec3f(.05, -.03, 0.), E, .050, .098), cap(P, E, vec3f(1.45, -.86, -.25), .100, .20), .07) - .010 * sin(P.y * 21. + P.x * 13.);
+  if (min(g, length(P - H) - .35) < .35) {
+    for (var i = 0; i < 5; i++) { let f = (f32(i) + .6) / 5.4; let b = mix(H, E, f); let l = .10 + .16 * h2(vec2f(f32(i), 4.)); g = su(g, cap(P, b - vec3f(0, .04, -.02), b - vec3f(0, .04 + l, -.03), .020, .030), .05); }
+    g = su(g, el(P - H, vec3f(.105, .070, .100)), .06);
     for (var i = 0; i < 4; i++) { let f = f32(i) - 1.5; let k = vec3f(.13 - .012 * f * f, .315 + .36 * o, f * .066 * (1. + .35 * o)); let m = vec3f(-.075 - .04 * o, .275 + .33 * o, f * .076 * (1. + .7 * o)); let n = vec3f(-.135 - .10 * o, .13 + .27 * o, f * .062 * (1. + 1.2 * o)); let t = vec3f(-.05 - .17 * o, .015 + .21 * o, f * .036 * (1. + 2.6 * o));
-      d = min(d, cap(q, H - F, k, .034, .028)); d = min(d, length(q - k) - .037); d = min(d, cap(q, k, m, .028, .024)); d = min(d, length(q - m) - .034); d = min(d, cap(q, m, n, .025, .021)); d = min(d, length(q - n) - .029); d = min(d, cap(q, n, t, .022, .008)); }
-    { let k = vec3f(.20, .20 + .34 * o, .15); let t = vec3f(.045 + .05 * o, .03 + .24 * o, .085 + .10 * o); d = min(d, cap(q, H - F, k, .036, .030)); d = min(d, length(q - k) - .036); d = min(d, cap(q, k, t, .027, .010)); }
-    r = mn(r, d, 1.);
-  }
-  return r;
+      g = su(g, min(cap(q, H - F, k, .042, .036), min(cap(q, k, m, .036, .031), min(cap(q, m, n, .031, .027), cap(q, n, t, .027, .012)))), .018); }
+    { let k = vec3f(.20, .20 + .34 * o, .15); let t = vec3f(.045 + .05 * o, .03 + .24 * o, .085 + .10 * o); g = su(g, min(cap(q, H - F, k, .044, .037), cap(q, k, t, .035, .014)), .02); }
+  } else { g -= .10; }
+  d = su(d, g, .06);
+  return mn(r, d, 14.);
 }
 
 // ── 2: la vela que vuelve sola
@@ -221,6 +211,9 @@ fn trace(ro: vec3f, rd: vec3f, uv: vec2f, who: bool, far: f32) -> Hit {
   else if (id < 7.5) { A = u.c.rgb * (.75 + .5 * gr); }
   else if (id < 8.5) { A = vec3f(.75, .03, .05); }
   else if (id < 9.5) { return Hit(select(vec3f(1.6, 1.2, .8), vec3f(.7, 1.5, 2.4) * sm(.6, 0., u.k.x) , S == 1) * select(u.k.x, 1., S == 1), N, t); }
+  else if (id == 16.) { A = vec3f(.022, .012, .007) * (.4 + 1.2 * gr); }
+  else if (id == 14.) { A = mix(vec3f(.60, .43, .24), vec3f(.86, .70, .45), sm(.1, .9, gr)); }
+  else if (id == 15.) { return Hit(vec3f(.012, .008, .006) + vec3f(1.9, .42, .06) * (1. - u.k.x) * step(2.25, u.r.z) * (.45 + .55 * vn(vec2f(p.x * 5., u.r.w * .35))), N, t); }
   else { A = vec3f(.66, .38, .22); }
   if (id == 12.) {
     // los que bajaron antes: solo se ven a la luz de tu nimbo
@@ -228,6 +221,13 @@ fn trace(ro: vec3f, rd: vec3f, uv: vec2f, who: bool, far: f32) -> Hit {
     return Hit(select(e + g * .06, g, max(g.r, g.g) > .30), N, t);
   }
   if (S == 3 && id == 7. && length((p - vec3f(0, 1.50, .10)) / vec3f(.112, .155, .20)) < 1.03) { return Hit(vec3f(.006, .003, .002), vec3f(0, 0, 1), 2.8); }
+  if (id == 13.) {
+    // el mismo ojo que esperaba en el fondo: abre cuando ya no queda luz
+    let g = normalize(ro + vec3f(-.35, .02, 0) - EY); let x = normalize(cross(vec3f(0, 1, 0), g)); let y = cross(g, x); let q = vec2f(dot(N, x), dot(N, y)) * 1.02; let k = select(vec2f(0.), q, dot(N, g) > 0.); let op = sm(.45, 0., u.k.x) * sm(2.25, 2.9, u.r.z); let l = length(q); let a = atan2(q.y, q.x);
+    let L = normalize(F1 - p); let wet = pow(max(dot(reflect(rd, N), L), 0.), 40.) * u.k.x; let d = (1. - q.x * q.x * .9) * .80 * op - abs(q.y); if (d < 0. || dot(N, g) <= 0.) { return Hit(vec3f(.007, .005, .005) * (1. + 1.5 * u.k.x * max(dot(N, L), 0.)) + vec3f(1., .6, .25) * wet * .22 + vec3f(.10, .28, .50) * exp(d * 14.) * op * .5, N, t); }
+    let pu = mix(.34, .13, sm(.4, 1., op)); let fi = vn(vec2f(a * 13., l * 5.)) * .6 + vn(vec2f(a * 31. + 7., l * 9.)) * .4; var c = vec3f(.13, .12, .13) * (1.1 - l); if (l < .60) { let k = (l - pu) / (.60 - pu); c = mix(vec3f(.62, .95, 1.15), vec3f(.05, .20, .48), sm(0., .85, k)) * (.30 + 1.05 * fi * fi + .5 * exp(-k * 6.)) * sm(1.02, .80, k); if (l < pu) { c = vec3f(0.); } }
+    if (length(q - vec2f(-.17, .19)) < .065) { c = vec3f(1.5); } return Hit(c * (sm(0., .16, d) * .85 + .15) * 1.15 * step(.001, op), N, t);
+  }
   var ao = 1.; for (var i = 1; i < 5; i++) { let e = .035 * f32(i * i); ao -= (e - map(p + N * e, who).x) * (.62 / f32(i)); } ao = clamp(ao, 0., 1.);
   var E = vec3f(0); var Lm = vec3f(0, 1, 0); var key = 0.; let W = vec3f(1., .55, .21);
   if (S == 0) {
@@ -239,7 +239,7 @@ fn trace(ro: vec3f, rd: vec3f, uv: vec2f, who: bool, far: f32) -> Hit {
   } else if (S == 1) {
     let l = F1 - p; let d2 = dot(l, l); Lm = l / sqrt(d2); key = max(dot(N, Lm), 0.) / (.16 + d2 * .62) * 1.35 * u.k.x; if (key > .01) { key *= shade(p + N * .012, F1, who); } E += W * key;
     // la mano deja pasar algo de rojo mientras aplasta la llama
-    if (id < 1.5) { E += vec3f(1., .16, .03) * .05 / (.02 + d2 * 2.2) * u.k.x * (1. - u.k.y) * 1.4; }
+    if (id == 14.) { E += vec3f(1., .22, .04) * .05 / (.02 + d2 * 2.2) * u.k.x * (1. - u.k.y) * 1.4; }
     E += vec3f(.16, .34, .72) * (pow(1. - max(dot(N, V), 0.), 2.) * sm(-.1, .8, N.y - .35 * N.x) * (.42 + .75 * (1. - u.k.x)) + .05 * (1. - u.k.x)) * ao;
     E += vec3f(.004, .006, .012);
   } else if (S == 2) {
@@ -278,7 +278,7 @@ struct Out { @location(0) c: vec4f, @location(1) g: vec4f }
   var ro = vec3f(0); var at = vec3f(0); var z = 1.5;
   if (tall) { uv.y -= .10; } else { uv.y -= .06; }
   if (S == 0) { let k = 3.5 + T * .10; let o = select(3.9, 4.3, tall); ro = vec3f(D.x * k - o * D.y, -.75 - T * .05, D.y * k + o * D.x); at = vec3f(.05, select(.52, 1.0, tall) - T * .04, .1); z = select(1.25, 1.55, tall); }
-  else if (S == 1) { ro = vec3f(-.02 + T * .02, .12, 4.3 - T * .10); at = vec3f(select(.10, -.10, tall), select(.27, .10, tall), 0); z = select(1.34, 1.20, tall); }
+  else if (S == 1) { ro = vec3f(-.02 + T * .02, .12, 4.3 - T * .10); at = vec3f(select(.16, .16, tall), select(.24, .06, tall), 0); z = select(1.32, 1.02, tall); }
   else if (S == 2) { let c = cpos(false); let f = select(.35 + T * .05, c.x + .55, tall); ro = vec3f(f, .95, 6.6 - T * .08); at = vec3f(f, .08, 0); z = select(.98, 1.45, tall); }
   else { if (tall) { uv.y += .20; } else { uv.x -= .34; } ro = vec3f(0, 1.22, 2.95 - T * .09); at = vec3f(0, 1.24, 0); z = select(1.62, 1.5, tall); }
   if (S == 4) { ro = vec3f(.34 - T * .05, -.2 - T * .42, .75 - T * .13); at = vec3f(0, -PB, .12); z = select(.92, .95, tall); uv.y += .03; }

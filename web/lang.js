@@ -297,7 +297,7 @@ const LANG = {
     opening: [
       'The Brotherhood of the Last Candle went down on a Holy Wednesday with a thousand lights and one order: put out what was burning at the bottom.',
       'On the third day the singing stopped. At the bottom there was water, and the water looked back.',
-      'Then the candles began to go out, one by one. Someone was putting them out.',
+      'Then the candles began to go out, one by one. Something was putting them out.',
       'On the seventh day a single candle came back up, step by step, with nobody holding it.',
       'Tonight it is your turn. You have wax on your hands and nobody has told you why.',
     ],
@@ -770,7 +770,7 @@ const LANG = {
     opening: [
       'La Hermandad de la Última Vela bajó un Miércoles Santo con mil luces y una orden: apagar lo que ardía al fondo.',
       'Al tercer día dejaron de oírse los cantos. Al fondo había agua, y el agua los miró.',
-      'Luego se fueron apagando las velas, una a una. Alguien las apagaba.',
+      'Luego se fueron apagando las velas, una a una. Algo las apagaba.',
       'Al séptimo día volvió a subir una sola vela, escalón a escalón, sin nadie que la llevara.',
       'Esta noche te toca a ti. Traes cera en las manos y nadie te ha dicho por qué.',
     ],
