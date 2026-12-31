@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.png" alt="Sima. A colossal crowned skeleton grips the edge of the pit, lit by the single candle of a tiny hooded figure" width="100%"></p>
+<p align="center"><img src="docs/banner.png" alt="Sima. A colossal thing of melted wax, with a bronze bell for a head and one blue eye inside it, grips the edge of the pit and leans over the last candle, held by a tiny hooded figure" width="100%"></p>
 
 <h3 align="center">A bottomless baroque action RPG that fits in a browser tab.</h3>
 
