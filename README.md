@@ -91,13 +91,13 @@ Nothing here is a mock-up: press <kbd>F2</kbd> in game to walk through these buf
 
 | Pass | A horde on floor 23 | What it buys |
 |---|--:|---|
-| Emitters, cascades, light map | 1.0 ms | Global illumination for any number of lights |
-| Projected shadows | 1.2 ms | The horde's own silhouettes, thrown by your torch |
-| Reflection | 3.5 ms | The room upside down, only inside the part of the screen that has water |
-| Scene | 5.7 ms | Every creature, wall and tile, with normals for the ink |
-| Fog and particles | 2.5 ms | Air that takes light, and 12,288 sparks |
+| Emitters, cascades, light map | 0.9 ms | Global illumination for any number of lights |
+| Projected shadows | 0.5 ms | The horde's own silhouettes, thrown by your torch |
+| Reflection | 1.7 ms | The room upside down, only inside the part of the screen that has water |
+| Scene | 4.2 ms | Every creature, wall and tile, with normals for the ink |
+| Fog and particles | 2.7 ms | Air that takes light, and 12,288 sparks |
 | Water, glow and particle physics | 0.3 ms | Waves on a 256×256 grid, glow, sparks |
-| **Whole frame** | **14.2 ms** | **It has to fit in 16.7 for 60 fps** |
+| **Whole frame** | **10.4 ms** | **It has to fit in 16.7 for 60 fps** |
 
 ### Light: radiance cascades in flatland
 
