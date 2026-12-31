@@ -303,7 +303,9 @@ impl Map {
                 break;
             }
             let (x, y) = (r.ri(4, NI - 5), r.ri(4, NI - 5));
-            let open = (-1..=1).all(|j| (-2..=2).all(|i| !self.solid(x + i, y + j)));
+            // en mitad de una sala, si la hay: cortadas por un muro parecen un error
+            let tall = if k < 450 { 2 } else { 1 };
+            let open = (-tall..=tall).all(|j| (-2..=2).all(|i| !self.solid(x + i, y + j)));
             let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
             // la primera queda cerca de la entrada, para que se descubra pronto
             let near = (fx - self.spawn.0).hypot(fy - self.spawn.1);

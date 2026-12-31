@@ -871,7 +871,7 @@ const GFX = (() => {
         p.setVertexBuffer(2, B.joint);
         for (const [i, [off, count]] of list)
           if (count) {
-            const [first, size] = M[i === 23 ? [23, 33, 34, 35, 36][biome] : i];
+            const [first, size] = M[i === 23 ? [23, 33, 34, 35, 36][biome] : biome === 0 && i === 11 ? 45 : biome === 0 && i === 14 ? 46 : i];
             p.setVertexBuffer(1, B.dyn, off);
             p.draw(size, count, first);
           }

@@ -3,13 +3,13 @@
 <h3 align="center">A bottomless baroque action RPG that fits in a browser tab.</h3>
 
 <p align="center">
-  A 400 KB Rust core with <b>zero dependencies</b>. A custom <b>WebGPU</b> renderer.<br>
+  A 430 KB Rust core with <b>zero dependencies</b>. A custom <b>WebGPU</b> renderer.<br>
   No engine, no image files, no 3D models, no audio files. Everything you see and hear is computed.
 </p>
 
 <p align="center"><a href="https://christianivanov.github.io/sima/"><b>▶ Play it now</b></a> &nbsp;·&nbsp; free, desktop and mobile &nbsp;·&nbsp; English and Spanish</p>
 
-<p align="center"><img src="docs/sima.webp" alt="The sorceress crosses a crypt, the king climbs out of his grave, rows of blasts march across the arena with one gap, a fight in the forge, a frozen vigil, and the king bursting into light" width="100%"></p>
+<p align="center"><img src="docs/sima.webp" alt="The sorceress crosses a crypt, a colossus of melted wax with a bell for a head rises from the floor, the shadow of its bell falls on her until she blows out her candles and its blue eye opens, a fight in the forge, a frozen vigil, and the colossus bursting into light" width="100%"></p>
 
 <p align="center"><i>Sima</i> is Spanish for a chasm with no bottom. Nobody dug this one.<br>It sank, little by little, under whoever prayed the hardest.</p>
 
@@ -65,17 +65,18 @@ Blow out your candles in deep water and you trade places. The room turns inside 
 
 Twelve brothers never came back up. They kneel in the dark, each with a dead candle. Give one of yours and he tells you his part of what happened on the seventh day. From then on he lends you his light at the start of every floor.
 
-## Five zones, four bosses, no last floor
+## Five zones, five bosses, no last floor
 
 | | |
 |:-:|:-:|
 | ![Sunken Crypts](docs/crypts.jpg)<br>**Sunken Crypts** · ochre, porphyry and still water | ![Frozen Ossuary](docs/ossuary.jpg)<br>**Frozen Ossuary** · trompe-l'œil marble cubes |
 | ![The Forge](docs/forge.jpg)<br>**The Forge** · riveted iron and embers | ![Rotten Garden](docs/garden.jpg)<br>**Rotten Garden** · roots that ate the chapel |
-| ![The Void](docs/void.jpg)<br>**The Void** · gold inlay on black stone | ![The Smith's anvil, half the floor about to burn](docs/eclipse.jpg)<br>**Bosses** · the Smith uses the room as an anvil |
+| ![The Void](docs/void.jpg)<br>**The Void** · gold inlay on black stone | ![The Candle Snuffer in the dark, its bell tilted back and its blue eye open](docs/snuffer.jpg)<br>**Bosses** · the Candle Snuffer, once the lights are out |
 
 - **A short opening.** Five scenes sculpted by formula, lit by candlelight and inked into coarse pixels at twelve frames a second, tell what happened to the Brotherhood. The hand on the wick owes everything to Juan de Valdés Leal's *In ictu oculi*; the thing it belongs to is made of every candle it ever put out. Watch the water in the fourth.
 - **They make an entrance.** Bosses climb out of the ground, name themselves and roar. At half life they crack the arena open, and when they die the light they swallowed comes out. Every scene is staged by the simulation itself, and any key skips it.
-- **After half life, each boss dances differently.** The King marches rows of graves across the room with one winding gap. The Mother closes a fence around you and leaves one gate. The Smith blows up the floor like a chessboard, one colour and then the other. The One Who Watches sweeps the room like a lighthouse.
+- **The first one is the reason the candles went out.** The Candle Snuffer wears its bell while there is light, and almost nothing gets through. Every blow it lands puts out one of your candles. Blow out the rest yourself and it opens its eye to look for you: that is when it can be hurt.
+- **After half life, each boss dances differently.** The Candle Snuffer drops the shadow of its bell on you three times and then has to look. The King marches rows of graves across the room with one winding gap. The Mother closes a fence around you and leaves one gate. The Smith blows up the floor like a chessboard, one colour and then the other. The One Who Watches sweeps the room like a lighthouse.
 - **The vigil.** Some doors lead to ninety seconds in a round room with six braziers going out one by one. The horde grows with how fast you clear it, and every few seconds you choose one of three graces: a crown of embers, open sky, a frozen tide.
 - **Doors, not difficulty.** After each floor you pick one of three. The worse the modifiers, the better the loot.
 - **The daily descent.** One dungeon and one class for everybody, new each day, and one life per try. When you fall, a button copies your result. It never touches your saved game.
@@ -135,7 +136,7 @@ for (var i = 0; i < n; i++) {
 - **Particles never touch the CPU.** The simulation sends bursts, sixteen numbers each, and compute shaders spawn and move 12,288 particles that collide with the real walls. Ultra raises it to 32,768.
 - **Fog you can light.** A short march through the air samples the same light map, so mist glows around a fire and goes grey in a corner.
 - **Water is simulated, not scrolled.** A compute shader solves the wave equation around the camera. Every footstep, blast and drip from the ceiling pushes it, and the waves bounce off the real walls.
-- **The reflection knows more than the room.** It is a second drawing of the scene at full resolution, and it holds things the first one does not: the brother under your feet, a painted vault, whoever is hiding in the dark.
+- **The reflection knows more than the room.** It is a second drawing of the scene at full resolution, and it holds things the first one does not: the brother under your feet, whoever is hiding in the dark and, once you cross, the starry vault.
 - **Turning light inside out costs nothing.** Every surface asks one function how lit it is. On the other side, that single function answers the opposite.
 
 ### Pixel art, rendered

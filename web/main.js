@@ -64,6 +64,8 @@
     GFX.tune(opt.q === 3, opt.q === 2);
     size();
   };
+  // quién espera cada cinco plantas, en el orden de los textos
+  const BOSS = (d) => [4, 1, 2, 3, 0][(d / 5 - 1) % 5];
   let mode = 'title',
     tier = 0,
     dpr = 1,
@@ -444,6 +446,8 @@
     rhomb(h[17], h[18], 0.9, '#fff6d8');
   }
   for (const q of ['#map', '#plan']) $(q).addEventListener('click', () => mode === 'play' && plan($('#plan').hidden));
+  // cómo se le hace daño al Matacandelas: se cuenta al acabar su entrada, una vez por partida abierta
+  let hint = 0;
   const toast = (t, s, c, h) => {
     const e = $('#toast'),
       d = document.createElement('div');
@@ -476,6 +480,10 @@
       SB[6].classList.toggle('full', h[40] >= 15);
       document.body.classList.toggle('dark', !!h[42]);
       document.body.classList.toggle('other', !!h[56]);
+      if (hint === 1 && !h[50] && h[13] > 0) {
+        hint = 2;
+        toast(...TXT.tEye, '#8fd0ff');
+      }
       if (h[40] >= 7 && !h[50] && !LS.get('ten')) {
         LS.set('ten', 1);
         toast(...TXT.tFirstDark, '#e6cf9a', 1);
@@ -692,6 +700,7 @@
     for (let i = 0; i < E.length; i += 3) {
       const [k, a, b] = E.subarray(i, i + 3);
       re = true;
+      if (k === 7 && a === 12 && !hint) hint = 1;
       if (k === 0) {
         if (b >= 2) {
           const it = data().bag.find((x) => x.id === a);
@@ -710,7 +719,7 @@
       else if (k === 3) toast(...TXT.tPurged, '', 1);
       else if (k === 4) toast(...TXT.tFull, '#ff7a7a');
       else if (k === 5) {
-        if (!F(40)[50]) toast(TXT.tBoss[0], TXT.bossEnd[(F(40)[6] / 5 - 1) % 4], RC[2], 1);
+        if (!F(40)[50]) toast(TXT.tBoss[0], TXT.bossEnd[BOSS(F(40)[6])], RC[2], 1);
         toast(TXT.tBoss[1], '');
       } else if (k === 6) toast(TXT.buffs[a][0], TXT.buffs[a][1], RC[4], 1);
       else if (k === 16) toast(TXT.tPyre[0], TXT.tPyre[1](a), '#ff9a5a');
@@ -767,7 +776,7 @@
       return;
     }
     const z = Math.floor((d - 1) / 5),
-      b = (d / 5 - 1) % 4,
+      b = BOSS(d),
       name = k < 3 ? TXT.boss(d, h[14] - 8).split(',') : null;
     let a = '',
       c = '';

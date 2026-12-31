@@ -803,7 +803,7 @@ const ART = (() => {
     } else dab(g, 4, 4, 4, 255);
     return lightUp(mirror(q), ramp, { k: 3.4, amb: 0.14 });
   }
-  // corona de acanto; la de los orbes lleva una calavera arriba
+  // corona de acanto; la de los orbes lleva arriba la campana del Matacandelas
   function ring(size, ramp = 'gold', bare) {
     const [h, g] = heightmap(size, size),
       c = size / 2,
@@ -822,7 +822,7 @@ const ART = (() => {
     }
     const r = lightUp(h, ramp, { k: 4, amb: 0.12 });
     if (bare) return r;
-    const sk = spr('skull', { size: Math.round(size * 0.3), scale: size * 0.72, cy: -0.02, yaw: 0, pitch: 0.05, tint: [0.62, 0.55, 0.42] });
+    const sk = spr('bell', { size: Math.round(size * 0.34), scale: size * 1.0, cy: 0.0, yaw: -0.5, pitch: 0.05 });
     ctx(sk).putImageData(PAL.quantize(ctx(sk).getImageData(0, 0, sk.width, sk.width), 10), 0, 0);
     ctx(r).drawImage(sk, Math.round(c - sk.width / 2), 0);
     return r;
@@ -1066,7 +1066,7 @@ const ART = (() => {
     }
     for (let i = 0; i < 66; i++) dab(q, 3 + i, 85, 2.6, 210);
     g.drawImage(lightUp(H, 'gold', { k: 4, amb: 0.13 }), 0, 0);
-    const sk = spr('skull', { size: 22, scale: 50, cy: -0.02, yaw: 0, pitch: 0.05, tint: [0.62, 0.55, 0.42] });
+    const sk = spr('bell', { size: 24, scale: 70, cy: 0.0, yaw: -0.5, pitch: 0.05 });
     g.drawImage(sk, 25, 0);
     g.putImageData(PAL.quantize(g.getImageData(0, 0, w, h), 6), 0, 0);
     return (doorsC[ramp] = `<img class="dg" alt="" draggable="false" src="${c.toDataURL()}">`);
@@ -1232,12 +1232,12 @@ const ART = (() => {
       }
       if (key) {
         const k = Math.round(r2 * 2.15);
-        if (key === 'skull') {
-          const s = spr('skull', {
+        if (key === 'bell') {
+          const s = spr('bell', {
             size: k,
-            scale: k * 2.1,
-            cy: -0.02,
-            yaw: 0,
+            scale: k * 2.9,
+            cy: 0.0,
+            yaw: -0.5,
             pitch: 0.05,
             tint: lit ? [0.66, 0.56, 0.38] : [0.2, 0.17, 0.13],
             warm: lit ? [1.7, 1.3, 0.8] : [0.7, 0.6, 0.5],
@@ -1255,7 +1255,7 @@ const ART = (() => {
           memo[id] ||
           (memo[id] =
             kd === 0
-              ? medal(93, 'gold', 'skull', 1, 28)
+              ? medal(93, 'gold', 'bell', 1, 28)
               : kd === 3
                 ? medal(61, ['blood', 'ice', 'fire', 'iron', 'verdi', 'iron', 'volt', 'verdi', 'volt'][s], KEYG[s], lit, 20)
                 : kd === 2

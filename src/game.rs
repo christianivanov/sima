@@ -300,7 +300,7 @@ pub struct Game {
     dashcd: f32,
     ddx: f32,
     ddy: f32,
-    inv: f32,
+    pub(crate) inv: f32,
     hurt: f32,
     moving: bool,
     pub flask: f32,
@@ -429,9 +429,18 @@ pub struct Game {
     pub drip: Vec<f32>,
 }
 pub const NMESH: usize = 32;
+/// El que apaga las velas. Con luz lleva la campana puesta y casi nada le hace daño; a oscuras abre el ojo.
+pub const SNUFFER: u8 = 12;
+/// Qué elemento usa cada jefe, desde el tipo 8.
+pub const BOSS_EL: [u8; 5] = [2, 0, 1, 3, 1];
+/// Quién espera cada cinco plantas. El rey sin tumba, al fondo del todo.
+pub fn boss_of(depth: u32) -> u8 {
+    [SNUFFER, 9, 10, 11, 8][((depth / 5).max(1) as usize - 1) % 5]
+}
 pub const NHUD: usize = 64;
 /// Margen en el que una pulsación adelantada se guarda y se cumple en cuanto se puede.
 const BUFFER: f32 = 0.2;
+const EYE_OPEN: f32 = 5.4;
 /// Lo que tarda en verse la voltereta entera. El empujón dura menos: el final ya se puede interrumpir.
 const ROLL: f32 = 0.42;
 /// Zonas con ley propia sobre la luz.
@@ -440,6 +449,14 @@ const FORGE: u8 = 2;
 pub const GARDEN: u8 = 3;
 const VOID: u8 = 4;
 
+/// Malla de cada enemigo. El Matacandelas usa los huecos de dos jefes que nunca coinciden con él: ojo cerrado y abierto.
+fn mesh_of(ty: u8, open: bool) -> usize {
+    match (ty, open) {
+        (SNUFFER, false) => 11,
+        (SNUFFER, true) => 14,
+        _ => 3 + ty as usize,
+    }
+}
 /// Qué pose toca: tipo, tiempo (de 1 a 2 se prepara, de 1 a 0 golpea y se recupera), altura y giro.
 fn pose(e: &Enemy) -> (f32, f32, f32, f32) {
     // tandas de golpes: uno en `t0` y luego cada `dt`, `n` en total
@@ -970,8 +987,7 @@ impl Game {
         self.dash = 0.;
         self.skyt = 3.;
         if self.boss {
-            let k = ((depth / 5 - 1) % 4) as u8;
-            self.spawn(8 + k, 32.5, 27.0, 3, 0, false);
+            self.spawn(boss_of(depth), 32.5, 27.0, 3, 0, false);
         } else if !vigil {
             let packs = ((13. + (depth as f32 * 0.25).min(7.)) * if self.on(3) { 1.45 } else { 1. }) as i32;
             let mut spots: Vec<(f32, f32)> = vec![self.map.exit];
@@ -1088,7 +1104,7 @@ impl Game {
         let d = self.depth;
         let boss = ty >= 8;
         let k = ty as usize;
-        let mut hp = Self::mob_hp(d) * if boss { 42. } else { E_HP[k] * [1., 2.4, 7.5, 1.][rar as usize] };
+        let mut hp = Self::mob_hp(d) * if ty == SNUFFER { 36. } else if boss { 42. } else { E_HP[k] * [1., 2.4, 7.5, 1.][rar as usize] };
         let mut dm = Self::mob_dm(d) * if boss { 1.7 } else { E_DM[k] * [1., 1.2, 1.5, 1.][rar as usize] };
         let mut sp = if boss { 2.3 } else { E_SP[k] * self.r.r(0.9, 1.1) };
         if self.on(0) {
@@ -1299,7 +1315,15 @@ impl Game {
         // cada zona usa la luz a su manera: en la fragua prende y en el vacío todo pesa más
         let (open, sly) = if self.map.biome == VOID { (1.6, 4.) } else { (1.25, 2.5) };
         let tinder = exposed && self.map.biome == FORGE;
-        let grace = self.boon_dmg() * if exposed { open } else { 1. } * if ambush { sly } else { 1. };
+        // la campana para los golpes; el ojo, no
+        let bell = if self.en[i].ty != SNUFFER {
+            1.
+        } else if self.eye_open(&self.en[i]) {
+            1.6
+        } else {
+            0.65
+        };
+        let grace = bell * self.boon_dmg() * if exposed { open } else { 1. } * if ambush { sly } else { 1. };
         let pb = self.buff[0] > 0.;
         let e = &mut self.en[i];
         let mut m = mult * if crit { h.multi } else { 1. } * if low { 1.4 } else { 1. } * if pb { 1.5 } else { 1. } * grace;
@@ -1476,7 +1500,7 @@ impl Game {
             let ahead = dx * fs + dy * fc;
             let fall = (if ahead > 0.25 { 1. } else { -1. }, ((dx * fc - dy * fs) * 0.35 + (ph * 7.).sin() * 0.12).clamp(-0.4, 0.4), (fly * 0.045).min(0.7));
             self.co.push(Corpse {
-                mesh: 3 + ty as usize,
+                mesh: mesh_of(ty, false),
                 x,
                 y,
                 ang,
@@ -1610,7 +1634,7 @@ impl Game {
         self.shake = 1.0;
         self.stop = 0.25;
         self.crack = 0.;
-        self.last_el = ELC[[2, 0, 1, 3][((self.depth / 5).max(1) as usize - 1) % 4]];
+        self.last_el = ELC[BOSS_EL[boss_of(self.depth) as usize - 8] as usize];
         self.play(3, 3., x, y);
         self.zo.retain(|z| z.friend);
         self.pr.retain(|p| p.friend);
@@ -1782,6 +1806,12 @@ impl Game {
         self.burst(x, y, 0.9, 6, [0.6, 0.02, 0.05], 4., 5, 0.1, 0.5);
         self.sound(12, 0.7, 0.);
         self.inv = 0.08;
+        // cada golpe del Matacandelas te quita una vela
+        if !self.dark && self.souls >= 1. && self.en.iter().any(|e| e.ty == SNUFFER && !e.dead) {
+            self.souls = self.souls.floor() - 1.;
+            self.sound(29, 0.3, 0.);
+            self.burst(x, y, 1.6, 7, [0.32, 0.36, 0.42], 1.4, 3, 0.3, 0.9);
+        }
         if self.on(9) || el == 2 {
             self.slow = 1.2;
         }
@@ -2844,11 +2874,11 @@ impl Game {
         e.y = ny;
     }
     fn boss_ai(&mut self, i: usize, edt: f32, dx: f32, dy: f32, d: f32) {
-        const P: [&[u8]; 4] = [&[0, 4, 3, 2], &[6, 0, 5, 4], &[2, 3, 5, 6], &[1, 5, 0, 3]];
+        const P: [&[u8]; 5] = [&[0, 4, 3, 2], &[6, 0, 5, 4], &[2, 3, 5, 6], &[1, 5, 0, 3], &[2, 5, 4, 3]];
         let (x, y, dm, spd, ty) = (self.en[i].x, self.en[i].y, self.en[i].dmg, self.en[i].spd, self.en[i].ty);
         let rage = self.en[i].hp < self.en[i].max * 0.45;
         let q = if rage { 1.35 } else { 1. } + (self.depth as f32 * 0.004).min(0.4);
-        let el = [2u8, 0, 1, 3][(ty - 8) as usize];
+        let el = BOSS_EL[(ty - 8) as usize];
         let (px, py) = (self.x, self.y);
         let extra = if self.on(8) { 4 } else { 0 } + (self.depth / 10).min(8) as i32;
         let mut mv = (0., 0.);
@@ -3018,7 +3048,7 @@ impl Game {
                             let a = k as f32 * 1.1 + self.time;
                             let (sx, sy) = (x + a.cos() * 2.6, y + a.sin() * 2.6);
                             if !self.map.box_hit(sx, sy, 0.4) && self.en.len() < 200 {
-                                let mt = [2, 1, 5, 6][(ty - 8) as usize];
+                                let mt = [2, 1, 5, 6, 0][(ty - 8) as usize];
                                 self.spawn(mt, sx, sy, 0, 0, true);
                                 self.ring(sx, sy, 1., 0.8, [0.6, 0.3, 1.0], 10, 0.);
                             }
@@ -3069,6 +3099,10 @@ impl Game {
         }
     }
 
+    /// El ojo del Matacandelas: abierto a oscuras, y un rato después de la campana.
+    fn eye_open(&self, e: &Enemy) -> bool {
+        self.dark || self.ecl > 0.4 || e.brkt > 0. || (e.st == 1 && e.pat == 8 && e.t > EYE_OPEN)
+    }
     /// El golpe propio de cada jefe en la segunda fase. Todos avisan igual y todos tienen salida, pero cada uno se baila distinto.
     fn signature(&mut self, i: usize, t: f32, c: i32, dm: f32, el: u8) -> bool {
         let (x, y) = (self.en[i].x, self.en[i].y);
@@ -3142,6 +3176,19 @@ impl Game {
                     self.sound(5, 0.7, 0.);
                 }
                 t > 6.6
+            }
+            // campana: su sombra te persigue y cae tres veces; luego se queda un rato con el ojo abierto
+            SNUFFER => {
+                if c < 3 && t > 0.5 + c as f32 * 1.75 {
+                    self.ezone(px, py, 2.7, 1.05, dm * 1.25, el);
+                    for k in 0..12 {
+                        let a = k as f32 * 0.5236;
+                        self.ezone(px + a.cos() * 4.3, py + a.sin() * 4.3, 0.55, 1.35, dm * 0.6, el);
+                    }
+                    self.en[i].cnt += 1;
+                    self.sound(24, 0.5, 0.);
+                }
+                t > EYE_OPEN + 2.8
             }
             // mirada: dos haces barren la sala como un faro; se gira con ellos o se cruzan rodando
             _ => {
@@ -4200,7 +4247,7 @@ impl Game {
                 continue;
             }
             let k = e.ty as usize;
-            let mut c = if k < 8 { MOBC[k] } else { [[0.44, 0.54, 0.68], [0.5, 0.25, 0.35], [0.5, 0.38, 0.34], [0.45, 0.4, 0.75]][k - 8] };
+            let mut c = if k < 8 { MOBC[k] } else { [[0.44, 0.54, 0.68], [0.5, 0.25, 0.35], [0.5, 0.38, 0.34], [0.45, 0.4, 0.75], [0.62, 0.5, 0.34]][k - 8] };
             let mut em = 0.;
             if e.rar == 1 {
                 c = [c[0] * 0.5 + 0.06, c[1] * 0.55 + 0.14, c[2] * 0.6 + 0.42];
@@ -4218,8 +4265,10 @@ impl Game {
             if e.rar == 1 || e.rar == 2 {
                 self.g(11., e.x, e.y, e.r * 2.1, e.r * 2.1, 0., if e.rar == 1 { [0.2, 0.4, 1.0] } else { [1.0, 0.75, 0.15] }, 0., t);
             }
+            let open = e.ty == SNUFFER && self.eye_open(e);
+            let slot = mesh_of(e.ty, open);
             self.put(
-                3 + k,
+                slot,
                 e.x,
                 e.y,
                 z,
@@ -4250,7 +4299,7 @@ impl Game {
                 4 | 5 | 10 => 0.08,
                 _ => 0.,
             };
-            self.step_in(3 + k, [e.gait.amp, e.gait.yaw, e.gait.bank + sway, e.jolt]);
+            self.step_in(slot, [e.gait.amp, e.gait.yaw, e.gait.bank + sway, e.jolt]);
             if e.brkt > 0. {
                 let q = e.brkt.min(1.);
                 self.g(10., e.x, e.y, e.r * 2., e.r * 2., t, [1.0 * q, 0.8 * q, 0.35 * q], 0., t);
@@ -4261,9 +4310,9 @@ impl Game {
             if e.rar == 3 {
                 // el nimbo del jefe pierde rayos con la vida y se apaga mientras está roto
                 let q = if e.brkt > 0. { 0.35 } else { 1. };
-                let c = [[0.55, 0.85, 1.0], [1.0, 0.30, 0.28], [1.0, 0.50, 0.14], [0.75, 0.45, 1.0]][k - 8];
+                let c = [[0.55, 0.85, 1.0], [1.0, 0.30, 0.28], [1.0, 0.50, 0.14], [0.75, 0.45, 1.0], if open { [0.45, 0.8, 1.0] } else { [1.0, 0.66, 0.26] }][k - 8];
                 self.b(13., [e.x, e.y - 0.5, 1.30 * s], 0.62 * s + 0.35, [0.; 3], [c[0] * q, c[1] * q, c[2] * q], (e.hp / e.max * 15.).ceil(), t);
-                self.l(e.x, e.y, 5.5, [[0.4, 0.75, 1.0], [0.9, 0.25, 0.3], [1.0, 0.45, 0.15], [0.7, 0.45, 1.0]][k - 8], 0.8);
+                self.l(e.x, e.y, 5.5, [[0.4, 0.75, 1.0], [0.9, 0.25, 0.3], [1.0, 0.45, 0.15], [0.7, 0.45, 1.0], if open { [0.35, 0.75, 1.0] } else { [0.8, 0.5, 0.22] }][k - 8], 0.8);
             }
             if e.hp < e.max && e.rar < 3 || e.rar == 2 {
                 self.bars.extend([
@@ -4284,7 +4333,7 @@ impl Game {
             if vis(h.x, h.y) {
                 // hielo = 2 marca «sombra» en el sombreador
                 self.put(
-                    3 + h.ty as usize,
+                    mesh_of(h.ty, false),
                     h.x,
                     h.y,
                     (h.born - 1.) * 1.3,
@@ -4300,7 +4349,7 @@ impl Game {
                     0.,
                     0.,
                 );
-                self.step_in(3 + h.ty as usize, [h.gait.amp, h.gait.yaw, h.gait.bank, 0.]);
+                self.step_in(mesh_of(h.ty, false), [h.gait.amp, h.gait.yaw, h.gait.bank, 0.]);
                 self.g(0., h.x, h.y, 0.7, 0.7, 0., [0.; 3], 0.9, 0.);
                 self.l(h.x, h.y, 1.7, [0.35, 0.45, 0.70], 0.28);
             }

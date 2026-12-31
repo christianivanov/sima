@@ -3121,6 +3121,74 @@ const MODELS = (() => {
       8,
     );
   };
+  // ── el Matacandelas: una campana de apagar cirios por cabeza y, por cuerpo, la cera de todos los que ha apagado
+  const WAX = [0.5, 0.38, 0.25];
+  // boca hacia delante y hacia abajo; dentro, el ojo. k es la escala
+  const bell = (h, open, k, at = [0, 0, 0], tilt = -1.12) => {
+    const o = { ...h, at, r: [tilt, 0, 0] },
+      on = (x, y, z) => rot([x * k, y * k, z * k], [tilt, 0, 0]).map((q, i) => q + at[i]);
+    lathe([[0.60, 0], [0.63, 0.03], [0.56, 0.1], [0.44, 0.26], [0.375, 0.48], [0.36, 0.7], [0.31, 0.88], [0.18, 0.98], [0.02, 1.0]].map((p) => p.map((q) => q * k)), { ...o, c: G }, 22);
+    for (const [r, y, w] of [[0.6, 0.04, 0.045], [0.405, 0.4, 0.022], [0.375, 0.72, 0.03]]) lathe([[r, y - w], [r + w, y], [r, y + w]].map((p) => p.map((q) => q * k)), { ...o, c: mul(G, 1.25) }, 22);
+    lathe([[0.56, 0.015], [0.4, 0.1], [0.0, 0.12]].map((p) => p.map((q) => q * k)), { ...o, c: [0.03, 0.025, 0.03] }, 18);
+    const e = { ...h, r: [tilt + 1.35, 0, 0] };
+    sph(0.31 * k, 0.27 * k, 0.2 * k, { ...e, at: on(0, 0.06, 0), c: open ? [0.5, 0.56, 0.6] : [0.07, 0.06, 0.07], em: open ? 0.12 : 0 }, 14);
+    if (open) {
+      sph(0.2 * k, 0.2 * k, 0.1 * k, { ...e, at: on(0, -0.07, 0.0), c: [0.08, 0.42, 0.85], em: 0.75 }, 14);
+      sph(0.12 * k, 0.12 * k, 0.07 * k, { ...e, at: on(0, -0.125, 0.0), c: [0.3, 0.8, 1], em: 0.8 }, 10);
+      sph(0.05 * k, 0.1 * k, 0.05 * k, { ...e, at: on(0, -0.17, 0.0), c: [0.01, 0.01, 0.02] }, 8);
+    }
+  };
+  const snuffer = (open) => () => {
+    // capas de cera, de la más vieja y sucia a la última; cada una se derrama sobre la de abajo
+    for (const [k, y, r, h, c] of [
+      [0, 0.0, 1.08, 0.62, 0.42],
+      [1, 0.42, 0.92, 0.6, 0.6],
+      [2, 0.86, 0.84, 0.58, 0.78],
+      [3, 1.28, 0.8, 0.78, 1],
+    ]) {
+      const f = (a, v) => 1 + (Math.abs(Math.sin(a * (3.5 + k) + k * 1.7)) * 0.13 + Math.sin(a * 11 + k) * 0.035) * (1 - v);
+      lathe([[r * 0.82, y - 0.05], [r, y + 0.03], [r * 0.97, y + h * 0.3], [r * 0.8, y + h * 0.7], [r * (k === 3 ? 0.3 : 0.74), y + h]], { c: mul(WAX, c), f, sub: 2, sz: 0.86 }, 30);
+      for (let q = 0; q < 9; q++) {
+        const a = q * 0.698 + k * 0.4;
+        sph(0.055, 0.12 + ((q * 7) % 4) * 0.045, 0.05, { at: [Math.sin(a) * r * 1.03, y - 0.02, Math.cos(a) * r * 0.9], c: mul(WAX, c * 1.15) }, 6);
+      }
+    }
+    // los cabos que lleva clavados en hombros y faldón; a oscuras, las mechas vuelven a arder
+    const stub = (x, y, z, l, r, w) => {
+      const tip = rot([0, l + 0.04, 0], r).map((q, k) => q + [x, y, z][k]);
+      lathe([[w * 1.35, 0], [w, 0.06], [w * 0.92, l * 0.92], [w * 1.08, l], [0, l + 0.01]], { at: [x, y, z], r, c: [0.72, 0.62, 0.44] }, 7);
+      sph(open ? 0.045 : 0.022, open ? 0.1 : 0.05, open ? 0.045 : 0.022, { at: tip, c: open ? [0.15, 0.55, 1] : DARK, em: open ? 0.8 : 0 }, 6);
+    };
+    for (let i = 0; i < 16; i++) {
+      const s = i % 2 ? 1 : -1,
+        a = s * (0.95 + (i >> 1) * 0.29),
+        q = 0.42 + 0.26 * ((i * 0.382) % 1);
+      stub(Math.sin(a) * q, 1.98 - q * 0.55, Math.cos(a) * q * 0.86, 0.26 + 0.34 * ((i * 0.77) % 1), [Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4], 0.066);
+    }
+    for (let i = 0; i < 9; i++) {
+      const a = -1.35 + i * 0.34,
+        k = i % 3;
+      stub(Math.sin(a) * [1.02, 0.9, 0.96][k], [0.3, 0.74, 0.16][k], Math.cos(a) * [0.9, 0.8, 0.84][k], 0.16 + ((i * 0.41) % 1) * 0.16, [Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25], 0.06);
+    }
+    tube([[0, 1.85, -0.22], [0, 2.35, -0.3], [0, 2.6, 0.02]], [0.34, 0.24, 0.2], { c: WAX }, 10);
+    const h = { b: 5, pv: ch(2.05) };
+    bell(h, open, 1.12, [0, 2.12, 0.66]);
+    // el cordón de la Hermandad, al cuello
+    lathe([[0.25, 0], [0.31, 0.05], [0.25, 0.1]], { ...h, at: [0, 2.56, -0.28], r: [-1.12, 0, 0], c: [0.5, 0.06, 0.07] }, 12);
+    tube([[0.22, 2.42, -0.1], [0.34, 1.9, 0.42], [0.3, 1.45, 0.62]], [0.035, 0.032, 0.03], { c: [0.5, 0.06, 0.07] }, 6);
+    lathe([[0.09, 0], [0.05, 0.16], [0.03, 0.2]], { at: [0.3, 1.27, 0.63], c: [0.5, 0.06, 0.07] }, 8);
+    // dos brazos demasiado largos, con los dedos de quien pellizca una mecha
+    for (const [s, b] of [[-1, 3], [1, 4]]) {
+      const pv = [0.6 * s, 1.68, 0.05],
+        w = { c: mul(WAX, 1.2), b, pv };
+      tube([pv, [1.22 * s, 1.22, 0.3], [0.98 * s, 0.98, 1.02]], [0.19, 0.115, 0.075], w, 9);
+      sph(0.12, 0.085, 0.13, { at: [0.97 * s, 0.97, 1.08], ...w }, 8);
+      for (let i = -2; i < 3; i++) tube([[(0.97 + i * 0.045) * s, 0.98, 1.14], [(0.96 + i * 0.075) * s, 0.98, 1.36], [(0.94 + i * 0.05) * s, 0.76, 1.46]], [0.036, 0.03, 0.008], w, 5);
+      for (let i = 0; i < 4; i++) sph(0.034, 0.13 + (i % 2) * 0.06, 0.034, { at: [(0.78 + i * 0.13) * s, 1.36 - i * 0.07, 0.12 + i * 0.07], ...w }, 5);
+    }
+  };
+  M[45] = snuffer(false);
+  M[46] = snuffer(true);
   // ── objetos equipables, para sus ilustraciones: [ranura][base]
   const L = [0.3, 0.2, 0.13],
     L2 = [0.2, 0.13, 0.09],
@@ -3655,7 +3723,7 @@ const MODELS = (() => {
   // altura de la cadera de cada figura; sin cadera (arañas, espectros) el cuerpo se dobla desde el suelo
   const HIP = { 0: 0.62, 1: 0.63, 2: 0.62, 3: 0.5, 5: 0.58, 6: 0.55, 7: 0.58, 8: 0.34, 10: 0.6, 11: 1.12, 13: 0.957 };
   // hasta dónde llega la falda: por debajo, la empujan las rodillas
-  const WAIST = { 0: 0.77, 1: 0.74, 2: 0.74, 3: 0.56, 5: 0.64, 6: 0.72, 7: 0.62, 10: 0.78, 11: 1.35, 13: 1.02 };
+  const WAIST = { 0: 0.77, 1: 0.74, 2: 0.74, 3: 0.56, 5: 0.64, 6: 0.72, 7: 0.62, 10: 0.78, 11: 1.35, 13: 1.02, 45: 1.2, 46: 1.2 };
   const sst = (a, b, x) => {
     const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
@@ -3695,7 +3763,7 @@ const MODELS = (() => {
           } else if (b < 3) w = r.mid[1] < L[1][1] * 0.45 ? 1 : 0.5 * sst(L[1][1] * 1.15, L[1][1] * 0.85, r.mid[1]);
           else w = Math.hypot(...sub(r.mid, L[0])) > Math.hypot(...sub(L[1], L[0])) * 0.6 ? 0.5 : 0;
         }
-      } else if (i < 15) w = hip ? (b === 5 ? 1 : sst(hip * 0.95, hip * 1.75, p[1])) : Math.min(1, p[1] * 1.2);
+      } else if (i < 15 || i > 44) w = hip ? (b === 5 ? 1 : sst(hip * 0.95, hip * 1.75, p[1])) : Math.min(1, p[1] * 1.2);
       J.set([j[0] * kx, j[1] * ky, j[2] * kx, Math.round(hip * ky * 100) + Math.min(1, w) * 0.98], k * 4);
     }
     return J;
@@ -3721,7 +3789,7 @@ const MODELS = (() => {
   return {
     // malla suelta de un objeto o de un cráneo, para dibujar iconos
     item: (sl, b) => once[sl + ':' + b] || (once[sl + ':' + b] = run(ITEMS[sl][b])),
-    mesh: (k) => once[k] || (once[k] = run(() => skull(0, 0, 1, { t: 1 }))),
+    mesh: (k) => once[k] || (once[k] = run(() => (k === 'bell' ? bell({}, true, 0.2) : skull(0, 0, 1, { t: 1 })))),
     build() {
       return M.map((f, i) => {
         V = [];
@@ -3730,7 +3798,7 @@ const MODELS = (() => {
         skirt(i);
         // figuras más altas y delgadas
         const kx = i < 11 && ![4, 8].includes(i) ? (i === 7 ? 0.95 : 0.86) : 1,
-          ky = i < 11 && ![4, 8].includes(i) ? (i === 7 ? 1.08 : 1.16) : i === 11 || i === 14 ? 1.1 : 1,
+          ky = i < 11 && ![4, 8].includes(i) ? (i === 7 ? 1.08 : 1.16) : i === 11 || i === 14 || i > 44 ? 1.1 : 1,
           j = joints(i, kx, ky);
         if (kx !== 1 || ky !== 1)
           for (let k = 0; k < V.length; k += 15) {

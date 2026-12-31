@@ -65,20 +65,28 @@ struct VFl { @builtin(position) pos: vec4f, @location(0) w: vec3f }
       // la pendiente del agua desplaza el reflejo en píxeles enteros; en reposo, apenas respira
       let br = sin(w.z * 5. + T * 1.3 + vn(z * 1.7) * 6.) * .5; let of0 = floor(vec2f(g.x * 40. + br, g.y * 26.) * mix(.5, 1., dp) + .5);
       var Q = vec4f(0); if (G.wet > 1.5) { Q = textureLoad(tRx, clamp(vec2i(FC + of0), vec2i(0), vec2i(G.res) - 1), 0); } // 1: agua sin reflejo; 2: con él
-      let R = Q.rgb + vault(z + of0 / 32.) * (1. - min(Q.a, 1.)) * mix(1., 1.5, ot);
-      var tis = array<vec3f, 5>(vec3f(.10, .30, .31), vec3f(.16, .32, .46), vec3f(1), vec3f(.20, .29, .10), vec3f(.22, .17, .42)); let bod = mix(tis[B], vec3f(.13, .20, .28), ot);
-      // tres calados de color plano: orilla que deja ver la losa, medio y hondo
-      let st3 = floor(dp * 3. + by4() * .5 + .5) / 3.; let through = mix(.62, .02, st3);
-      c = c * through * mix(vec3f(1), bod * 2.6, .55) + bod * (lum(Lw) * mix(.10, .13, st3) + .010) + R * mix(.40, 1.05, st3) * mix(vec3f(1), bod * 2.4, .22 * (1. - ot));
-      if (ot < .5) { let e = lv - .5; if (e < .006) { c = bod * (Lw * .85 + .03) + Lw * .035; } else if (e < .018) { c *= .5; } } // filo mojado y su sombra
+      // la bóveda solo se ve desde el otro lado: a este, arriba no hay más que negrura
+      let R = Q.rgb + vault(z + of0 / 32.) * (1. - min(Q.a, 1.)) * 1.5 * ot; let st3 = floor(dp * 3. + by4() * .5 + .5) / 3.;
+      if (ot > .5) { let bod = vec3f(.13, .20, .28); c = c * mix(.62, .02, st3) * mix(vec3f(1), bod * 2.6, .55) + bod * (lum(Lw) * mix(.10, .13, st3) + .010) + R * mix(.40, 1.05, st3); }
+      else {
+        // agua turbia y sin color propio: se come la luz según el calado, y la losa se adivina hasta donde llega
+        var tis = array<vec3f, 5>(vec3f(.30, .56, .62), vec3f(.36, .62, .84), vec3f(1), vec3f(.44, .60, .30), vec3f(.46, .38, .72)); let ti = tis[B]; let ll = lum(Lw);
+        c = mix(c * mix(vec3f(1), ti, .75) * .62, ti * (ll * .040 + .006), min(st3 * 1.5, .97));
+        // la luz de la sala se tiende en vetas sobre la superficie
+        let ve = vn(vec2f(z.x * 1.0 + T * .10, z.y * 6. - T * .22) + g * 6.); c += mix(Lw, ti * ll, .45) * (step(.62, ve) * .045 + step(.78, ve) * .10) * (.25 + .75 * st3);
+        c += R * mix(.30, 1.15, st3) * mix(vec3f(1), ti * 1.7, .45);
+        let e = lv - .5; if (e < .007) { c = mix(Lw, ti * ll, .35) * (.16 + .30 * step(.40, vn(z * 4. + 3.))); } else if (e < .020) { c *= .45; } // filo de luz, a tramos, y su sombra
+      }
       // desde el otro lado, las salidas se ven: por el agua de verdad entra la luz de arriba
       if (ot > .5 && G.oth.w > .5) {
         let d = textureSampleLevel(tWm, lin, z / 64., 0.).r - .56; let pul = .75 + .25 * sin(G.tq * 3.);
         if (d > 0.) { c += vec3f(.34, .20, .07) * (.35 + .5 * step(.5, vn(z * 5. + vec2f(T, -T * .6) + g * 4.))) * pul; } if (abs(d - .004) < .009) { c = vec3f(1.5, .95, .36) * pul; }
       }
       // la luz se quiebra solo en la cresta de cada onda
-      let st = g.x * .7 - g.y; c += (bod * 1.6 + .10) * (lum(Lw) * .8 + .05) * (step(.030, st) * .22 + step(.062, st) * .45 + step(.12, st) * .8); c *= 1. - .30 * step(.035, -st);
+      let st = g.x * .7 - g.y; c += mix(Lw * .34 + .012, vec3f(.31, .42, .55) * (lum(Lw) * .8 + .05), ot) * (step(.030, st) * .22 + step(.062, st) * .45 + step(.12, st) * .8); c *= 1. - .30 * step(.035, -st);
     }
+    // alrededor, la piedra está mojada: más oscura y sin corte limpio
+    else if (lv > .452 && solid(z) < .9) { c *= 1. - .42 * step(by4() + .5, (lv - .452) / .048); }
     // frente de la marea: el mundo se da la vuelta en un anillo
     if (G.oth.z > 0.) { let e = length(z - G.oth.xy) - G.oth.z + (vn(z * 2.4 + G.tq) - .5) * .5; c += vec3f(.22, .52, .70) * (step(abs(e), .10) * 1.1 + step(abs(e + .42), .05) * .5 + exp(-e * e * 2.2) * .10) * step(G.oth.z, 40.); }
   }

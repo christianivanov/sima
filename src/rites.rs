@@ -101,7 +101,7 @@ impl Game {
         match (k, boss) {
             (1, Some(i)) => {
                 let ty = self.en[i].ty;
-                let c = ELC[[2, 0, 1, 3][(ty - 8) as usize]];
+                let c = ELC[BOSS_EL[(ty - 8) as usize] as usize];
                 self.en[i].born = ((t - 0.5) / 1.4).clamp(0., 1.);
                 self.en[i].ang = turn(self.en[i].ang, (self.x - x).atan2(self.y - y), dt * 4.);
                 if t < 1.9 && t > 0.4 && tick {
@@ -124,7 +124,7 @@ impl Game {
                 }
             }
             (2, Some(i)) => {
-                let c = ELC[[2, 0, 1, 3][(self.en[i].ty - 8) as usize]];
+                let c = ELC[BOSS_EL[(self.en[i].ty - 8) as usize] as usize];
                 let old = self.en[i].t;
                 self.en[i].t = t.min(1.6);
                 if old < 0.7 && t >= 0.7 {
@@ -423,7 +423,7 @@ impl Game {
         }
         // las grietas que deja el jefe al enfurecerse
         if self.crack > 0. {
-            let c = ELC[[2, 0, 1, 3][((self.depth / 5).max(1) as usize - 1) % 4]];
+            let c = ELC[BOSS_EL[boss_of(self.depth) as usize - 8] as usize];
             self.g(18., 32.5, 30.5, 11.5, 11.5, 0., c, 0.85, self.crack.min(1.));
             self.l(32.5, 30.5, 9., c, 0.35 * self.crack.min(1.));
         }

@@ -1232,9 +1232,13 @@ body.touch #boss b {
   font-size: 21px;
 }
 @media (max-height: 430px) {
+  /* con el móvil tumbado, los medallones ocupan la primera fila: el jefe va debajo y los avisos, debajo del jefe */
   body.touch #boss {
-    top: 12px;
-    width: 36vw;
+    top: 74px;
+    width: 40vw;
+  }
+  body.touch #toast {
+    top: 118px;
   }
 }
 canvas#gl {

@@ -481,7 +481,7 @@ mod tests {
     }
     #[test]
     fn every_boss_shows_its_own_blow_after_half_life() {
-        for d in [5, 10, 15, 20] {
+        for d in [5, 10, 15, 20, 25] {
             let mut g = Game::new(0, 3);
             g.enter(d, 0, 0);
             let i = g.en.iter().position(|e| e.rar == 3).unwrap();
@@ -499,6 +499,27 @@ mod tests {
             }
             assert!(seen > 60, "jefe de la planta {d}: {seen}");
         }
+    }
+    #[test]
+    fn the_snuffer_is_only_hurt_in_the_dark_and_steals_candles() {
+        let mut g = Game::new(0, 3);
+        g.enter(5, 0, 0);
+        let i = g.en.iter().position(|e| e.ty == 12).unwrap();
+        let hit = Hit { d: [10., 0., 0., 0.], ..Default::default() };
+        let blow = |g: &mut Game, dark: bool| {
+            g.dark = dark;
+            (g.en[i].awake, g.en[i].brkt) = (true, 0.);
+            let hp = g.en[i].hp;
+            g.strike(i, &hit, 1., 1., 0.);
+            hp - g.en[i].hp
+        };
+        let (lit, dark) = (blow(&mut g, false), blow(&mut g, true));
+        assert!(dark > lit * 2., "{lit} {dark}");
+        g.dark = false;
+        g.souls = 6.;
+        (g.d.dodge, g.inv) = (0., 0.);
+        g.hurt_player(1., 0, g.x + 1., g.y);
+        assert_eq!(g.souls, 5.);
     }
     #[test]
     fn a_last_moment_dodge_lights_candles_only_once() {

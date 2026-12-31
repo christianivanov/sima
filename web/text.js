@@ -51,7 +51,8 @@ const TXT = (() => {
       ['ga', 'the', 'ra', 'mo', 'zu', 'ri', 'ka', 'lo'],
       ['th', 'nar', 'x', 'dun', 'rak', 'mir', 'gul', 'zeth'],
     ];
-  const boss = (d, t) => syl[0][(d * 7) % 10] + syl[1][(d * 3) % 8] + syl[2][(d * 5) % 8] + ', ' + L().bossT[t];
+  // el Matacandelas no tiene nombre: nadie que lo viera de cerca volvió para ponérselo
+  const boss = (d, t) => (t === 4 ? '' : syl[0][(d * 7) % 10] + syl[1][(d * 3) % 8] + syl[2][(d * 5) % 8] + ', ') + L().bossT[t];
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
   function item(it) {
     const l = L();
