@@ -6,7 +6,10 @@ fn luv(w: vec2f) -> vec2f { return (w - G.lmr.xy) * G.lmr.z; }
 fn lm(w: vec2f) -> vec3f {
   let c = textureSampleLevel(tLM, lin, luv(w), 0.).rgb;
   let m = max(c.r, max(c.g, c.b));
-  return c / (1. + max(m - .55, 0.) * .62);
+  let k = c / (1. + max(m - .55, 0.) * .62);
+  // al otro lado del agua la luz es la contraria: lo oscuro alumbra, frío, y lo encendido es un agujero
+  if (G.oth.z > 0. && G.mir.x < .5 && oth(w) > .5) { let l = lum(c); return mix(vec3f(.10, .16, .22), vec3f(.36, .56, .66), 1. / (1. + l * l * 60.)); }
+  return k;
 }
 // sombra de la antorcha: más borrosa cuanto más lejos del héroe
 fn shd(w: vec2f) -> f32 {

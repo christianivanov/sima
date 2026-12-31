@@ -2,6 +2,25 @@
 @group(1) @binding(0) var tA: texture_2d<f32>;
 @group(1) @binding(1) var tN: texture_2d<f32>;
 @group(1) @binding(2) var tRx: texture_2d<f32>;
+@group(1) @binding(3) var tWv: texture_2d<f32>; // superficie del agua: altura ahora y antes
+@group(1) @binding(4) var tWm: texture_2d<f32>; // dónde hay agua y cuánto cubre
+// pendiente de la superficie; la rejilla se repite cada 32 casillas y va pegada al mundo
+fn swell(z: vec2f) -> vec2f {
+  let u = fract(z / 32.); let e = 1. / 256.;
+  return vec2f(textureSampleLevel(tWv, lin, u + vec2f(e, 0), 0.).r - textureSampleLevel(tWv, lin, u - vec2f(e, 0), 0.).r,
+    textureSampleLevel(tWv, lin, u + vec2f(0, e), 0.).r - textureSampleLevel(tWv, lin, u - vec2f(0, e), 0.).r);
+}
+// la bóveda que nadie ve desde abajo: solo existe reflejada. Azul de lapislázuli, nervios de oro y estrellas
+fn vault(z: vec2f) -> vec3f {
+  let B = i32(G.biome); let q = z + vec2f(0, -3.1); let c = fract(q / 5.) - .5; let a = abs(c); let ho = .5 + 1.1 * (1. - max(a.x, a.y) * 2.);
+  var fs = array<vec3f, 5>(vec3f(.030, .055, .150), vec3f(.050, .085, .130), vec3f(0), vec3f(.035, .070, .050), vec3f(.055, .030, .120));
+  let au = vec3f(.62, .38, .11); let L = .13 + min(lum(lm(z)), .7) * .20; var k = fs[B] * ho;
+  let s = q * 1.9; let id = floor(s); let v = fract(s) - .5 - (h22(id) - .5) * .5; let sr = h21(id + 7.);
+  let r = abs(v.x) + abs(v.y); if (sr > .45 && r < .05 + .07 * sr) { k = au * (1. + .5 * step(.93, h21(id + floor(G.t * 3.)))); } // estrellas
+  let rib = min(abs(a.x - a.y) * .7, min(.5 - a.x, .5 - a.y)); if (rib < .008) { k = au * .75; } else if (rib < .020) { k = fs[B] * .25; } else if (rib < .026) { k = au * .28; }
+  let bo = length(c); if (bo < .062) { k = au * select(.8, .22, bo < .040 && bo > .018); } // clave
+  return k * L * 1.5;
+}
 struct GB { @location(0) o: vec4f, @location(1) g: vec4f }
 fn corner(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
 
@@ -38,21 +57,29 @@ struct VFl { @builtin(position) pos: vec4f, @location(0) w: vec3f }
     let ec = select(vec3f(.8, .5, .2), vec3f(1.5, .26, .03), B == 2); let pu = .72 + .28 * sin(G.t * 1.3 + big * 14.);
     c += ec * a.a * pu * select(.5, 1., B == 2) * ss(.30, .62, fbm(z * .16 + 21.) + select(.4, 0., B == 2));
   }
-  // agua en los hoyos de la losa: refleja la escena dibujada boca abajo, con ondas a saltos y una orilla clara
+  // agua en los hoyos de la losa: refleja la escena dibujada boca abajo y la mueve una superficie simulada
   if (G.wet > .5) {
-    var ths = array<f32, 5>(.515, .575, 9., .505, 0.); let th = ths[B]; let lv = fbm(z * .31 + vec2f(4., 17.)) - n.b * .05;
-    if (lv > th && solid(z) < .9) {
-      let T = floor(G.t * 10.) / 10.; let pd = length(z - G.hero.xz);
-      var rip = sin(pd * 15. - T * 9.) * exp(-pd * 1.7) * 1.4 + sin(w.z * 7. + T * 1.7 + vn(z * 3.) * 5.) * select(select(.8, .25, B == 1), .15, B == 4);
-      for (var k = 0; k < i32(G.post.w); k++) { let v = G.ww[k]; let e = (length(z - v.xy) - v.z) / .35; rip += exp(-e * e) * v.w * 5.; } // las explosiones también rizan el agua
-      let R = textureSampleLevel(tRx, lin, (FC + vec2f(floor(rip + .5), 0.)) / G.res, 0.).rgb;
-      var tis = array<vec3f, 5>(vec3f(.62, .80, .84), vec3f(.72, .88, 1.), vec3f(1), vec3f(.66, .78, .42), vec3f(.90, .82, 1.)); let ti = tis[B];
-      let dp = ss(th, th + .10, lv);
-      if (B == 4) { c += R * .30; } else {
-        c = c * mix(.55, .16, dp) * ti + R * ti * mix(.55, .95, dp) + L * ti * .018; if (lv < th + .010) { c += L * ti * .16 + G.amb * 2.; }
-        c += L * ti * step(.86, vn(z * vec2f(5., 11.) + vec2f(T * .7, T * .3))) * dp * .10;
+    let ot = oth(z); let lv = max(textureSampleLevel(tWm, lin, z / 64., 0.).r + (vn(z * 2.7) - .5) * .030 - n.b * .030, ot);
+    if (lv > .5 && solid(z) < .9) {
+      let dp = ss(.5, .60, lv); let g = swell(z); let T = G.tq; let Lw = mix(L, vec3f(.30, .42, .50), ot);
+      // la pendiente del agua desplaza el reflejo en píxeles enteros; en reposo, apenas respira
+      let br = sin(w.z * 5. + T * 1.3 + vn(z * 1.7) * 6.) * .5; let of0 = floor(vec2f(g.x * 40. + br, g.y * 26.) * mix(.5, 1., dp) + .5);
+      let Q = textureLoad(tRx, clamp(vec2i(FC + of0), vec2i(0), vec2i(G.res) - 1), 0); let R = Q.rgb + vault(z + of0 / 32.) * (1. - min(Q.a, 1.)) * mix(1., 1.5, ot);
+      var tis = array<vec3f, 5>(vec3f(.10, .30, .31), vec3f(.16, .32, .46), vec3f(1), vec3f(.20, .29, .10), vec3f(.22, .17, .42)); let bod = mix(tis[B], vec3f(.13, .20, .28), ot);
+      // tres calados de color plano: orilla que deja ver la losa, medio y hondo
+      let st3 = floor(dp * 3. + by4() * .5 + .5) / 3.; let through = mix(.62, .02, st3);
+      c = c * through * mix(vec3f(1), bod * 2.6, .55) + bod * (lum(Lw) * mix(.10, .13, st3) + .010) + R * mix(.40, 1.05, st3) * mix(vec3f(1), bod * 2.4, .22 * (1. - ot));
+      if (ot < .5) { let e = lv - .5; if (e < .006) { c = bod * (Lw * .85 + .03) + Lw * .035; } else if (e < .018) { c *= .5; } } // filo mojado y su sombra
+      // desde el otro lado, las salidas se ven: por el agua de verdad entra la luz de arriba
+      if (ot > .5 && G.oth.w > .5) {
+        let d = textureSampleLevel(tWm, lin, z / 64., 0.).r - .56; let pul = .75 + .25 * sin(G.tq * 3.);
+        if (d > 0.) { c += vec3f(.34, .20, .07) * (.35 + .5 * step(.5, vn(z * 5. + vec2f(T, -T * .6) + g * 4.))) * pul; } if (abs(d - .004) < .009) { c = vec3f(1.5, .95, .36) * pul; }
       }
+      // la luz se quiebra solo en la cresta de cada onda
+      let st = g.x * .7 - g.y; c += (bod * 1.6 + .10) * (lum(Lw) * .8 + .05) * (step(.030, st) * .22 + step(.062, st) * .45 + step(.12, st) * .8); c *= 1. - .30 * step(.035, -st);
     }
+    // frente de la marea: el mundo se da la vuelta en un anillo
+    if (G.oth.z > 0.) { let e = length(z - G.oth.xy) - G.oth.z + (vn(z * 2.4 + G.tq) - .5) * .5; c += vec3f(.22, .52, .70) * (step(abs(e), .10) * 1.1 + step(abs(e + .42), .05) * .5 + exp(-e * e * 2.2) * .10) * step(G.oth.z, 40.); }
   }
   return GB(vec4f(c, 1), vec4f(.5, 1, 0, 1));
 }
@@ -103,6 +130,14 @@ struct VWa { @builtin(position) pos: vec4f, @location(0) w: vec3f, @location(1) 
   } else {
     let ao = mix(.30, 1., ss(0., .7, w.y)) * mix(1., .72, ss(1.2, 1.9, w.y)); let hz = mix(1.15, .62, ss(.2, 2., w.y));
     c = alb * (L * (.25 + max(dot(N, D), 0.)) * hz + G.amb * 2.) * ao + au * gd * L * .35 + L * pow(max(dot(N, normalize(D + V)), 0.), 26.) * .22 * ao;
+  }
+  // la luz que rebota en el agua tiembla en la pared
+  if (!top && B != 2 && G.wet > .5) {
+    let s2 = w.xz + nn.xz * .85; let wm = ss(.5, .56, textureSampleLevel(tWm, lin, s2 / 64., 0.).r);
+    if (wm > 0.) {
+      let q = vec2f(dot(w.xz, abs(nn.zx)), w.y * .8) * 3.1; let g = swell(s2) * 3.; let T = G.tq * .55;
+      let v = abs(vn(q + vec2f(T, T * .4) + g) - vn(q * 1.13 + vec2f(-T * .7, 5. - T * .3) - g)); c += L * alb * step(v, .035) * wm * ss(1.75, .3, w.y) * 2.6 + L * vec3f(.05, .07, .07) * step(v, .035) * wm * ss(1.5, .2, w.y);
+    }
   }
   c += select(vec3f(.8, .5, .2), vec3f(1.3, .24, .03), B == 2) * a.a * select(.5, .12, top) * (.7 + .3 * sin(G.t * 1.2 + w.x + w.z));
   return GB(vec4f(c, 1), vec4f(N.xy * .5 + .5, .25, 1));
@@ -175,15 +210,18 @@ fn body(v: VIn) -> VMe {
 @vertex fn meshV(v: VIn) -> VMe { return body(v); }
 @fragment fn meshF(i: VMe) -> GB {
   if (i.w.y < -.03) { discard; } // lo que aún está bajo tierra no se refleja en el agua
-  FC = i.pos.xy; let w = i.w; let lp = i.lp.xyz; let hgt = i.lp.w; let dz = i.fx.w; let vc = i.c.rgb; let em = i.c.a; let tint = i.tint.rgb; var nz = 0.;
+  FC = i.pos.xy; let w = i.w; let ot = oth(w.xz) * (1. - G.mir.x); let lp = i.lp.xyz; let hgt = i.lp.w; let dz = i.fx.w; let vc = i.c.rgb; let em = i.c.a; let tint = i.tint.rgb; var nz = 0.;
   if (dz > 0.) { nz = fbm(lp.xy * 7. + lp.z * 5.); if (nz < dz * .95) { discard; } }
   let N = normalize(i.n); let V = normalize(G.eye - w); let gq = lp.xy * 11. + lp.zx * 8.; let gr = vn(gq) * .62 + vn(gq * 2.03 + 17.1) * .32; var alb = mix(vc, vc * tint * 1.55, i.tw);
   let hard = i.tw < .5 && em < .05; let au = hard && vc.r > .34 && vc.r > vc.b * 2.; let fe = hard && vc.r > .26 && vc.r < .80 && abs(vc.r - vc.b) < .06;
-  let hero = ss(.6, .2, length(G.hero.xz - w.xz));
+  let hero = ss(.6, .2, length(G.hero.xz - w.xz)); var ice = i.fx.z; if (ice > 2.5) { ice = 2. * ot; }
   // tonos planos: sombra fría, medio, luz cálida y brillo; nada de grano, que en píxel solo ensucia
   alb = mix(vec3f(lum(alb)), alb, mix(.80, 1.04, hero)) * vec3f(1.02, .98, .94) * mix(.78, 1., hero); alb *= .88 + select(.24 * step(.52, gr), 0., au);
   // al héroe la luz lo tiñe menos: el violeta sigue violeta junto a una vela
-  var L = lm(w.xz); var ll = lum(L); L = mix(vec3f(ll), L, mix(.44, .34, hero)) * min(1., .58 / max(ll, .01)); ll = min(ll, .58); let D = ldir(w.xz, .75);
+  var L = lm(w.xz); var ll = lum(L); L = mix(vec3f(ll), L, mix(.44, .34, hero)) * min(1., .58 / max(ll, .01)); ll = min(ll, .58);
+  // el agua no miente: enseña a quien se esconde en lo oscuro
+  if (G.mir.x > .5) { L = max(L, vec3f(.17, .24, .29)); ll = max(ll, .23); } else if (ot > .5 && hero > .5) { L = vec3f(.46, .56, .66); ll = .5; }
+  let D = ldir(w.xz, .75);
   var key = normalize(vec3f(G.hero.x - w.x, 1.7, G.hero.z - w.z + .6));
   if (i.tw > .5 && hero > .5 && em < .05) { // brocado
     var bq = vec2f(atan2(lp.x, lp.z) * 1.9, lp.y * 5.2); bq.x += .5 * md(floor(bq.y), 2.); let z = abs(fract(bq) - .5); if (z.x + z.y < .24) { alb = alb * 1.55 + vec3f(.05, .03, 0); }
@@ -198,10 +236,12 @@ fn body(v: VIn) -> VMe {
   var c = alb * (L * tn * 1.12 * hue + G.amb * (2.4 + N.y) + vec3f(.030, .034, .048) * (.5 + tn)) * gao + (alb * .8 + .12) * L * sp * .55
     + G.rim * step(.42, fr) * step(-.2, N.y) * (.05 + ll * .46) * (1. + .6 * (1. - hero));
   c += select(vc, tint, i.tw > .5) * em * (2. + .5 * sin(G.tq * 5. + w.x * 3.)); c += alb * i.fx.y * .7 + tint * i.fx.y * fr * 2.2;
-  if (i.fx.z > 1.5) { let sm = fbm(w.xy * 3. + vec2f(0, -G.tq * 1.6)); c = vec3f(.004, .005, .009) + vec3f(.20, .30, .52) * pow(fr, .8) * (.35 + .9 * sm) + em * vec3f(1.7, 2., 2.6) * step(.3, em); }
-  else if (i.fx.z > 0.) { let ic = vec3f(.42, .66, .85); c = mix(c, ic * (L * .6 + .05) + ic * fr * .7 + ss(.62, .7, gr) * .25, i.fx.z * .72); }
+  if (ice > 1.5) { let sm = fbm(w.xy * 3. + vec2f(0, -G.tq * 1.6)); c = vec3f(.004, .005, .009) + vec3f(.20, .30, .52) * pow(fr, .8) * (.35 + .9 * sm) + em * vec3f(1.7, 2., 2.6) * step(.3, em); }
+  else if (ice > 0.) { let ic = vec3f(.42, .66, .85); c = mix(c, ic * (L * .6 + .05) + ic * fr * .7 + ss(.62, .7, gr) * .25, ice * .72); }
   c = c * (1. + i.fx.x * .6) + vec3f(.13, .09, .06) * i.fx.x;
   if (dz > .02) { c += vec3f(2.6, .6, .10) * ss(.07, .0, nz - dz * .95); }
+  // el contorno del reflejo se dibuja aquí: el del sprite se añade al componer y el agua no pasa por ahí
+  if (G.mir.x > .5 && fr > .55) { c *= .12; }
   return GB(vec4f(c, 1), vec4f(N.xy * .5 + .5, i.tint.w, 1));
 }
 // sombra: la misma malla animada, aplastada contra el suelo desde la altura de la antorcha

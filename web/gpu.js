@@ -89,7 +89,7 @@ const GFX = (() => {
     M = [], // dónde empieza cada malla
     vp = new Float32Array(16),
     view = { w: 14, h: 14 },
-    gf = new Float32Array(172),
+    gf = new Float32Array(180),
     gi = new Int32Array(gf.buffer);
 
   // ── recursos
@@ -144,7 +144,8 @@ const GFX = (() => {
       ];
     L.base = layout(...base);
     L.lit = layout(...base, t2(4), t2(5));
-    L.three = layout(t2(0), t2(1), t2(2));
+    L.three = layout(t2(0), t2(1), t2(2), t2(3), t2(4));
+    L.water = layout(t2(0, C), t2(1, C), { binding: 2, visibility: C, storageTexture: { access: 'write-only', format: HDR } }, { binding: 3, visibility: C, buffer: {} });
     L.post = layout(t2(0), t2(1), t2(2), t2(3));
     L.sum = layout(t2(1));
     L.comp = layout(t2(0, C), t2(1, C), { binding: 2, visibility: C, storageTexture: { access: 'write-only', format: HDR } });
@@ -157,7 +158,7 @@ const GFX = (() => {
     L.depth = layout({ binding: 0, visibility: F, texture: { sampleType: 'depth' } });
     L.pts = layout({ binding: 1, visibility: X, buffer: { type: 'read-only-storage' } });
 
-    const names = ['common', 'lit', 'light', 'sim', 'bake', 'pose', 'scene', 'fx', 'post'],
+    const names = ['common', 'lit', 'light', 'sim', 'bake', 'pose', 'scene', 'fx', 'post', 'water'],
       src = Object.fromEntries(
         await Promise.all(
           names.map(async (n) => {
@@ -173,6 +174,7 @@ const GFX = (() => {
         scene: mod('scene', 'common', 'lit', 'pose', 'scene'),
         fx: mod('fx', 'common', 'lit', 'fx'),
         post: mod('post', 'common', 'post'),
+        water: mod('water', 'common', 'water'),
       },
       wait = [],
       lay = (...g) => dev.createPipelineLayout({ bindGroupLayouts: g }),
@@ -221,6 +223,7 @@ const GFX = (() => {
     ren('torch', S.light, 'torchV', 'torchF', lay(L.base), [{ ...h, blend: ADD }], { b: [inst(2)] });
     com('spawn', S.sim, 'spawn', lay(L.base, L.sim));
     com('fly', S.sim, 'fly', lay(L.base, L.sim));
+    com('swell', S.water, 'swell', lay(L.base, L.water));
     ren('bakeF', S.bake, 'full', 'bake', lay(L.base), [g, g], { c: { WALL: 0 } });
     ren('bakeW', S.bake, 'full', 'bake', lay(L.base), [g, g], { c: { WALL: 1 } });
     ren('shadow', S.scene, 'shadowV', 'shadowF', lay(L.base), [{ format: 'r8unorm' }], { b: MESH });
@@ -252,8 +255,13 @@ const GFX = (() => {
     buf('lux', 4096, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
     buf('luxr', 4096, GPUBufferUsage.MAP_READ);
     buf('em', 64 * 256, GPUBufferUsage.STORAGE);
+    buf('drip', 1024, GPUBufferUsage.UNIFORM);
     buf('dyn', 1 << 20, GPUBufferUsage.VERTEX);
     tex('occ', N, N, 'r8unorm', U.tex | U.cp, 7);
+    tex('wm', N * 2, N * 2, 'r8unorm', U.tex | U.cp);
+    tex('h0', 256, 256, HDR, U.tex | U.st | U.rt);
+    tex('h1', 256, 256, HDR, U.tex | U.st | U.rt);
+    K.water = [0, 1].map((k) => grp(L.water, [0, V['h' + k]], [1, V.wm], [2, V['h' + (1 - k)]], [3, B.drip]));
     tex('nul', 1, 1, HDR, U.tex);
     tex('sh', 1024, 1024, 'r8unorm', U.tex | U.rt);
     tex('lut', 1024, 32, 'rgba8unorm', U.tex | U.cp);
@@ -334,9 +342,9 @@ const GFX = (() => {
     const w2 = U.tex | U.rt;
     tex('rt', W, H, HDR, w2);
     tex('gt', W, H, 'rgba8unorm', w2);
-    tex('rx', W >> 1, H >> 1, HDR, w2); // el agua deforma el reflejo: a media resolución no se nota y cuesta la cuarta parte
+    tex('rx', W, H, HDR, w2); // a la misma resolución que la escena: un píxel del agua es un píxel del juego
     tex('dp', W, H, 'depth24plus', w2);
-    tex('rd', W >> 1, H >> 1, 'depth24plus', U.rt);
+    tex('rd', W, H, 'depth24plus', U.rt);
     let a = W,
       b = H;
     for (let i = 0; i < 5; i++) {
@@ -353,8 +361,9 @@ const GFX = (() => {
     if (biome >= 0) again ? bake() : skins();
   }
   const skins = () => {
-    K.fl = grp(L.three, [0, V.fa], [1, V.fn], [2, V.rx]);
-    K.wa = grp(L.three, [0, V.wa], [1, V.wn], [2, V.nul]);
+    const w = (a, n, r) => [0, 1].map((k) => grp(L.three, [0, a], [1, n], [2, r], [3, V['h' + k]], [4, V.wm]));
+    K.fl = w(V.fa, V.fn, V.rx);
+    K.wa = w(V.wa, V.wn, V.nul);
   };
   // las baldosas se hornean a la densidad exacta de la pantalla: un téxel, un píxel, sin mezclar tamaños
   function bake() {
@@ -383,12 +392,37 @@ const GFX = (() => {
     for (let i = -2; i <= 2; i++) for (let j = 0; j <= 3; j++) if ((j === 0) !== (at(c + i, y + j) === 1)) return false;
     return true;
   }
-  function setMap(wall, b) {
+  let pools = [];
+  // recuadro de pantalla que abarca toda el agua a la vista, o nada si no hay
+  function shore() {
+    let a = 1, b = 1, c = 0, d = 0;
+    for (const [i, j] of pools) {
+      const p = [raw(i, 0, j), raw(i + 4, 0, j), raw(i, 0, j + 4), raw(i + 4, 0, j + 4)],
+        x0 = Math.min(...p.map((q) => q[0])), x1 = Math.max(...p.map((q) => q[0])),
+        y0 = Math.min(...p.map((q) => q[1])), y1 = Math.max(...p.map((q) => q[1]));
+      if (x1 < 0 || y1 < 0 || x0 > 1 || y0 > 1) continue;
+      a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); d = Math.max(d, y1);
+    }
+    // las ondas desvían la mirada unos píxeles: se deja margen
+    const x = Math.max(0, Math.floor(a * W) - 16), y = Math.max(0, Math.floor(b * H) - 16);
+    return c > a && d > b && [x, y, Math.min(W, Math.ceil(c * W) + 16) - x, Math.min(H, Math.ceil(d * H) + 16) - y];
+  }
+  function setMap(wall, b, water) {
     maps++;
+    dev.queue.writeTexture({ texture: T.wm }, water, { bytesPerRow: N * 2 }, [N * 2, N * 2]);
+    still = true;
     if (b !== biome) {
       biome = b;
       bake();
     }
+    // dónde hay agua, por bloques de 4×4 casillas: con eso se sabe qué trozo de pantalla necesita reflejo
+    pools = [];
+    for (let j = 0; j < N; j += 4)
+      for (let i = 0; i < N; i += 4) {
+        let any = 0;
+        for (let y = j * 2; y < j * 2 + 8; y++) for (let x = i * 2; x < i * 2 + 8; x++) any |= water[y * N * 2 + x] > 100;
+        if (any) pools.push([i, j]);
+      }
     const oc = new Uint8Array(N * N),
       at = (x, y) => (x < 0 || y < 0 || x >= N || y >= N ? 1 : wall[y * N + x]);
     for (let i = 0; i < N * N; i++) oc[i] = wall[i] === 1 ? 255 : wall[i] === 2 ? 130 : 0;
@@ -585,12 +619,20 @@ const GFX = (() => {
         if (at(x + 1, y) !== 1) face(x + 1, y + 1, x + 1, y, [1, 0, 0]);
         if (at(x - 1, y) !== 1) face(x, y, x, y + 1, [-1, 0, 0]);
       }
+    // ni alfombras ni lápidas dentro del agua
+    const dry = (x, y, a, b) => [-1, 0, 1].every((i) => [-1, 0, 1].every((j) => water[Math.floor((y + j * b * 0.9) * 2) * N * 2 + Math.floor((x + i * a * 0.9) * 2)] < 126));
+    slaB = Array.from({ length: slaB.length / 12 }, (_, i) => slaB.slice(i * 12, i * 12 + 12)).filter((s) => s[5] === 15 || dry(...s)).flat();
     wallN = v.length / 7;
     wallB?.destroy();
     wallB = dev.createBuffer({ size: Math.max(28, v.length * 4), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     dev.queue.writeBuffer(wallB, 0, new Float32Array(v));
     fresh = true;
   }
+  let still = true, // piso nuevo: el agua empieza quieta
+    wk = 0,
+    wacc = 0,
+    drip = [],
+    odd = 0;
   let fresh = true; // piso nuevo: las partículas del anterior se borran
   // cámara
   const FOV = 0.2,
@@ -709,6 +751,10 @@ const GFX = (() => {
     for (let i = 0; i + 16 <= a.length && pend.length < 256; i += 16) pend.push(a.slice(i, i + 16));
   }
 
+  // pisadas y gotas que pide el juego: el agua hace el resto
+  function stir(a) {
+    if (a.length && drip.length < 256) drip.push(...a);
+  }
   function render(get, t, hud, o) {
     if (biome < 0) return;
     const b = BIO[biome],
@@ -717,7 +763,9 @@ const GFX = (() => {
       cx = hud[26],
       cz = hud[27],
       low = o.tier > 1,
-      wet = !(o.tier > 0) && biome !== 2,
+      far = hud[59] > 0,
+      // sin potencia de sobra el reflejo se dibuja un fotograma sí y otro no, y solo al final se suelta; al otro lado, nunca
+      wet = biome !== 2 && (far || !(o.tier > 1)),
       old = lmo;
     camera(cx, cz, o.shake, o.zoom);
     lmo = [Math.round((cx - LM / 2) / SNAP) * SNAP, Math.round((cz - LM / 2 - 0.5) / SNAP) * SNAP];
@@ -747,9 +795,17 @@ const GFX = (() => {
       gf.set([x, z, q, f], 140 + n * 4);
     }
     gf.set([hud[15], hud[0] / hud[1] < 0.35 && !hud[19] ? 1 - hud[0] / hud[1] / 0.35 : 0, hud[19] ? 0.85 : 0, n], 68);
+    const steps = wet ? Math.min(2, Math.floor((wacc += Math.min(o.dt ?? 0.016, 0.05) * 60))) : 0;
+    wacc = wet ? Math.min(wacc - steps, 1) : 0;
+    gf.set([hud[57], hud[58], hud[59], hud[56], 0, Math.min(64, drip.length / 4), 0, 0], 172);
     dev.queue.writeBuffer(B.G, 0, gf);
+    if (wet && steps) {
+      dev.queue.writeBuffer(B.drip, 0, new Float32Array(drip.slice(0, 256)));
+      drip = [];
+    }
     if (wet) {
       for (let i = 4; i < 8; i++) gf[i] *= -1;
+      gf[176] = 1;
       dev.queue.writeBuffer(B.GR, 0, gf);
     }
 
@@ -768,6 +824,11 @@ const GFX = (() => {
         emit[1]++;
       }
     const kin = Array.from({ length: 32 }, (_, i) => [i, herd(get(i), cx, cz)]),
+      // en el agua, desde la segunda planta, el héroe no se ve a sí mismo
+      odds = [42, herd(get(44), cx, cz)],
+      own2 = odds[1][1] ? kin.filter(([i]) => i > 2 || hud[6] < 2) : kin,
+      bros = [43, herd(get(45), cx, cz)],
+      lily = [44, herd(get(46), cx, cz)],
       col = [20, near(colsB, cx, cz)],
       can = [40, near(canB, cx, cz)],
       nic = [37, near(nicB, cx, cz)],
@@ -793,7 +854,7 @@ const GFX = (() => {
       pass = (name, colors, depth, load) =>
         e.beginRenderPass({
           label: name,
-          colorAttachments: colors.map((view) => ({ view, loadOp: load ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] })),
+          colorAttachments: colors.map((view) => ({ view, loadOp: load ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, name === 'reflejo' ? 0 : 1] })),
           depthStencilAttachment: depth ? (load ? { view: depth, depthReadOnly: true } : { view: depth, depthLoadOp: 'clear', depthStoreOp: 'store', depthClearValue: 1 }) : undefined,
           timestampWrites: ts(name),
         }),
@@ -816,7 +877,7 @@ const GFX = (() => {
       },
       walls = (p, k) => {
         p.setPipeline(P[k]);
-        p.setBindGroup(1, K.wa);
+        p.setBindGroup(1, K.wa[wk]);
         p.setVertexBuffer(0, wallB);
         p.draw(wallN);
       };
@@ -856,6 +917,23 @@ const GFX = (() => {
       }
       p.setPipeline(P.fly);
       p.dispatchWorkgroups(Math.ceil(TOTAL / 64));
+      p.end();
+    }
+
+    // el agua avanza a pasos fijos: igual a 60 que a 120 imágenes por segundo
+    if (still) {
+      for (const k of ['h0', 'h1']) e.beginRenderPass({ colorAttachments: [{ view: V[k], loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }).end();
+      still = false;
+    }
+    if (steps) {
+      const p = e.beginComputePass({ label: 'agua', timestampWrites: ts('agua') });
+      p.setBindGroup(0, K.base);
+      p.setPipeline(P.swell);
+      for (let i = 0; i < steps; i++) {
+        p.setBindGroup(1, K.water[wk]);
+        p.dispatchWorkgroups(32, 32);
+        wk ^= 1;
+      }
       p.end();
     }
 
@@ -915,11 +993,13 @@ const GFX = (() => {
     }
     p.end();
     // reflejo: la misma escena del revés, solo donde puede haber agua
-    if (wet) {
+    const sea = wet && (far || !(o.tier > 0) || (odd ^= 1)) && shore();
+    if (sea) {
       p = pass('reflejo', [V.rx], V.rd);
+      p.setScissorRect(...sea);
       p.setBindGroup(0, K.lit[1]);
       walls(p, 'wallR');
-      figs(p, 'meshR', [...kin, col, can, nic, ban, ret]);
+      figs(p, 'meshR', [...own2, odds, lily, col, can, sta, cha, nic, ban, ret]);
       quads(p, 'fx', fx);
       p.end();
     }
@@ -928,9 +1008,9 @@ const GFX = (() => {
     p.setBindGroup(0, K.lit[0]);
     // de delante atrás: el suelo es lo más caro por píxel y así no se calcula donde lo tapa un muro o una figura
     walls(p, 'wall');
-    figs(p, 'mesh', [...kin, col, can, sta, ban, nic, cha, ret]);
+    figs(p, 'mesh', [...kin, bros, lily, col, can, sta, ban, nic, cha, ret]);
     p.setPipeline(P.floor);
-    p.setBindGroup(1, K.fl);
+    p.setBindGroup(1, K.fl[wk]);
     p.draw(4);
     quads(p, 'ground', slab);
     quads(p, 'ground', gr);
@@ -1006,6 +1086,7 @@ const GFX = (() => {
     resize,
     setMap,
     spawn,
+    stir,
     render,
     project,
     unproject,

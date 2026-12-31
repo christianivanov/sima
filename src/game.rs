@@ -7,6 +7,9 @@ use std::fmt::Write;
 
 #[path = "rites.rs"]
 mod rites;
+#[path = "water.rs"]
+mod water;
+pub use water::{Mirror, BROTHERS};
 pub use rites::{Cine, Vigil, LUX, VIGIL};
 #[derive(Clone, Copy, Default)]
 pub struct Hit {
@@ -416,9 +419,17 @@ pub struct Game {
     streakt: f32,
     /// Empujón de cámara en la dirección del golpe.
     kick: (f32, f32),
+    /// El otro lado del agua.
+    pub mir: Mirror,
+    /// Hermanos encontrados, uno por bit.
+    pub bros: u32,
+    /// Figuras que solo existen en el reflejo, hermanos y velas que flotan.
+    pub deep: [Vec<f32>; 3],
+    /// Pisadas, gotas y golpes que mueven el agua: x, y, radio y fuerza.
+    pub drip: Vec<f32>,
 }
 pub const NMESH: usize = 32;
-pub const NHUD: usize = 60;
+pub const NHUD: usize = 64;
 /// Margen en el que una pulsación adelantada se guarda y se cumple en cuanto se puede.
 const BUFFER: f32 = 0.2;
 /// Lo que tarda en verse la voltereta entera. El empujón dura menos: el final ya se puede interrumpir.
@@ -632,6 +643,10 @@ impl Game {
             streak: 0,
             streakt: 0.,
             kick: (0., 0.),
+            mir: Mirror::default(),
+            bros: 0,
+            deep: Default::default(),
+            drip: vec![],
         };
         let (a, b, s0, s1): (usize, usize, usize, usize) = match class {
             0 => (0, 2, 0, 7),
@@ -908,7 +923,10 @@ impl Game {
         let mut r =
             Rng::new(self.seed ^ (depth as u64).wrapping_mul(0xA24B_AED4_963E_E407) ^ (mods as u64) << 40 ^ if self.daily { 0 } else { (self.kills as u64) << 20 });
         let vigil = reward == 4 && !self.boss;
-        self.map.generate(depth, self.boss || vigil, &mut r);
+        let bro = if vigil { None } else { self.brother_at(depth) };
+        self.map.generate(depth, self.boss || vigil, bro, &mut r);
+        self.mir = Mirror::default();
+        self.drip.clear();
         self.cine = Cine::default();
         self.vig = Vigil::default();
         self.luxb[2] = 0.;
@@ -1030,6 +1048,8 @@ impl Game {
         if depth == 1 && self.kills == 0 && !self.bot {
             self.souls = 6.;
         }
+        // los hermanos que ya tienen luz te dan la suya al bajar
+        self.souls = self.souls.max(self.bros.count_ones().min(9) as f32);
         self.roll_doors(&mut r);
         self.map.bfs(self.x as i32, self.y as i32);
         self.sound(23, 0.6, 0.);
@@ -1708,6 +1728,10 @@ impl Game {
         self.lo.push(Loot { x: tx, y: ty, fx: x, fy: y, t: 0., k, full: 0. });
     }
     pub fn hurt_player(&mut self, dmg: f32, el: u8, sx: f32, sy: f32) {
+        // al otro lado del agua no hay a quién pegar
+        if self.mir.on {
+            return;
+        }
         if self.parry > 0. && !self.dead {
             // esquiva perfecta: enciende velas, devuelve maná y la esquiva vuelve antes
             self.parry = 0.;
@@ -2107,9 +2131,21 @@ impl Game {
             self.inv = self.inv.max(0.28);
             self.sound(19, 0.6, 0.);
         }
-        if want(self, 6) && !self.dark && self.souls >= 3. {
-            self.held[6] = 0.;
-            self.snuff();
+        if want(self, 6) && !self.dark {
+            if self.mir.on {
+                if self.on_deep() {
+                    self.held[6] = 0.;
+                    self.emerge();
+                }
+            } else if self.souls >= 3. {
+                self.held[6] = 0.;
+                // en agua honda, soplar las velas no llama a las sombras: te deja pasar
+                if self.on_deep() && !self.bot {
+                    self.cross();
+                } else {
+                    self.snuff();
+                }
+            }
         }
         if want(self, 5) && self.flask >= 1. && self.hp < self.d.life {
             self.held[5] = 0.;
@@ -2134,7 +2170,8 @@ impl Game {
             * if self.slow > 0. { 0.65 } else { 1. }
             * if self.frenzy > 0. { 1.25 } else { 1. }
             * if self.buff[2] > 0. { 1.4 } else { 1. }
-            * (1. + self.streak.min(50) as f32 * 0.003);
+            * (1. + self.streak.min(50) as f32 * 0.003)
+            * if self.mir.on { 1.2 } else { 1. };
         if self.gcd > 0. && !whirl {
             sp *= 0.62;
         }
@@ -2145,7 +2182,7 @@ impl Game {
             self.map.slide(&mut x, &mut y, self.ddx * 17. * dt, self.ddy * 17. * dt, 0.3);
             // polvo a ras de suelo: la voltereta se tiene que ver
             self.burst(x, y, 0.08, 2, [0.20, 0.17, 0.14], 1.2, 3, 0.45, 0.5);
-            if self.dash <= 0. && self.d.f(U_DASH) {
+            if self.dash <= 0. && self.d.f(U_DASH) && !self.mir.on {
                 let h = Hit {
                     d: [0., 0., self.d.wd * 2.2 * (1. + (self.d.st[s::COLD] + self.d.st[s::DMG]) / 100.), 0.],
                     status: 60.,
@@ -2163,7 +2200,7 @@ impl Game {
         self.ph += self.gait.walk(vx, vy, self.ang, 1., dt);
         self.x = x;
         self.y = y;
-        if self.d.f(U_TRAIL) && self.moving {
+        if self.d.f(U_TRAIL) && self.moving && !self.mir.on {
             self.trailt -= dt;
             if self.trailt <= 0. {
                 self.trailt = 0.22;
@@ -2176,7 +2213,7 @@ impl Game {
                 self.zo.push(Zone { x, y, r: 0.75, delay: 0., t: 0., hit: h, dmg: 0., friend: true, kind: 7, el: 1, dur: 2.2, tick: 0. });
             }
         }
-        if self.d.f(U_BOLT) {
+        if self.d.f(U_BOLT) && !self.mir.on {
             self.skyt -= dt * 0.;
             self.bott -= 0.;
             if (self.time * 1.25) as i32 != ((self.time - dt) * 1.25) as i32 {
@@ -2194,7 +2231,7 @@ impl Game {
                 }
             }
         }
-        if self.d.f(U_BLADES) {
+        if self.d.f(U_BLADES) && !self.mir.on {
             let h = Hit {
                 d: [self.d.wd * 0.42 * (1. + (self.d.st[s::PHYS] + self.d.st[s::DMG]) / 100.), 0., 0., 0.],
                 fl: H_QUIET,
@@ -2237,7 +2274,8 @@ impl Game {
                 self.ang = turn(self.ang, mx.atan2(my), dt * 16.);
             }
         }
-        if self.gcd <= 0. && self.dash <= 0. {
+        // al otro lado las manos van vacías
+        if self.gcd <= 0. && self.dash <= 0. && !self.mir.on {
             for i in [3, 2, 1, 0] {
                 if (self.btn >> i & 1 == 0 && self.held[i] <= 0.) || self.cds[i] > 0. {
                     continue;
@@ -2349,6 +2387,16 @@ impl Game {
                 self.sound(28, 0.9, 0.);
                 self.ring(px, py, 3., 0.8, [0.5, 1.0, 0.85], 2, 0.);
                 self.burst(px, py, 0.8, 24, [0.5, 1.0, 0.85], 4., 0, 0.25, 1.);
+            } else if kd == 11 && d < 0.75 && !self.mir.on && !self.dark && self.souls < 15. {
+                // una vela que flota: quien la recoge se la queda
+                self.map.props[k].on = false;
+                self.souls = (self.souls.floor() + 1.).min(15.);
+                self.skind.push((6, 1.));
+                self.burst(px, py, 0.4, 10, [1.0, 0.66, 0.25], 2.4, 0, 0.16, 0.8);
+                self.ripple(px, py, 0.5, 0.8);
+                self.snd_at(35, 0.45, px, py);
+            } else if kd == 10 && d < 1.35 {
+                self.meet(k);
             } else if kd == 0 && self.dash > 0. && d < 0.7 {
                 self.smash(k);
             }
@@ -3642,7 +3690,8 @@ impl Game {
         self.flowt -= dt;
         if self.flowt <= 0. {
             self.flowt = 0.14;
-            self.map.bfs(self.x as i32, self.y as i32);
+            let (fx, fy) = self.bait();
+            self.map.bfs(fx as i32, fy as i32);
         }
         self.seent -= dt;
         if self.seent <= 0. {
@@ -3675,11 +3724,16 @@ impl Game {
         if !self.dead {
             self.player(dt);
         }
+        self.water_step(dt);
+        // desde el otro lado, para ellos sigues donde dejaste tu reflejo
+        let me = (self.x, self.y);
+        (self.x, self.y) = self.bait();
         self.enemies(dt);
         self.rebuild_grid();
         // justo tras rehacer la rejilla: las gracias buscan blancos por ella
         self.vigil_step(dt);
         self.projectiles(dt);
+        (self.x, self.y) = me;
         self.zones(dt);
         self.tenebrae(dt);
         self.en.retain(|e| !e.dead);
@@ -3982,6 +4036,7 @@ impl Game {
         for m in self.mesh.iter_mut() {
             m.clear();
         }
+        self.deep.iter_mut().for_each(|v| v.clear());
         self.fx.clear();
         self.gr.clear();
         self.li.clear();
@@ -4077,6 +4132,8 @@ impl Game {
                         self.g(10., p.x, p.y, 1.3, 1.3, t * 0.4, c, 0., t);
                     }
                 }
+                10 => self.draw_brother(p, t),
+                11 if p.on => self.draw_float(p, t, lit),
                 9 => self.put(27, p.x, p.y, 0., p.s, p.a, 0., 0., 0., [0.55, 0.53, 0.52], 0., 0., 0., 0., 0.),
                 _ => {}
             }
@@ -4111,6 +4168,7 @@ impl Game {
             10 => [28., 29., 21.][self.combo.min(2) as usize],
             _ => 31.,
         };
+        let across = self.mir.on;
         let (act, at) = if self.dead {
             (12., (self.deadt * 0.9).min(1.))
         } else if whirl {
@@ -4126,10 +4184,11 @@ impl Game {
         self.step_in(self.class as usize, if self.dead { [0.; 4] } else { [g.amp, if whirl { 0. } else { g.yaw }, g.bank, self.hurt.min(0.5)] });
         // nimbo: la cuenta de velas se lee en el propio personaje
         if !self.dead && self.souls >= 1. {
-            let c = if self.dark { [0.35, 0.55, 1.0] } else { [1.0, 0.66, 0.20] };
+            let c = if self.dark || across { [0.35, 0.55, 1.0] } else { [1.0, 0.66, 0.20] };
             self.b(13., [x, y - 0.30, 1.18], 0.84, [0.; 3], c, self.souls.floor(), t);
         }
-        if self.d.f(U_BLADES) {
+        self.draw_mirror(t);
+        if self.d.f(U_BLADES) && !across {
             for k in 0..3 {
                 let a = t * 3.6 + k as f32 * 2.094;
                 self.put(28, x + a.cos() * 1.7, y + a.sin() * 1.7, 0.8, 1., -a, 0., 0., 0., [0.8, 0.85, 0.9], 0.35, 0., 0., 0., 0.);
@@ -4171,7 +4230,10 @@ impl Game {
                 fl,
                 c,
                 em,
-                if e.frz > 0. {
+                // hielo = 3 marca lo que se ve desde el otro lado del agua: silueta arriba, cuerpo en el reflejo
+                if across {
+                    3.
+                } else if e.frz > 0. {
                     1.
                 } else if e.chill > 0. {
                     0.4
@@ -4529,6 +4591,13 @@ impl Game {
         self.hud[53] = self.vig.pending as u8 as f32;
         self.hud[54] = if self.vig.on { VIGIL - self.vig.t } else { 0. };
         self.hud[55] = self.veil;
+        self.hud[56] = self.mir.on as u8 as f32;
+        self.hud[57] = self.mir.x;
+        self.hud[58] = self.mir.y;
+        self.hud[59] = self.mir.r;
+        self.hud[60] = self.on_deep() as u8 as f32;
+        self.hud[61] = (self.map.depth_at(self.x, self.y) > SHORE) as u8 as f32;
+        self.hud[62] = self.bros.count_ones() as f32;
         self.hud[48] = self.streak as f32;
         self.hud[49] = (self.streakt / 3.).max(0.);
         self.hud[26] += self.kick.0;
@@ -4777,14 +4846,14 @@ impl Game {
         for (i, v) in self.votives.iter().enumerate() {
             let _ = write!(o, "{}[{},{:.3}]", if i > 0 { "," } else { "" }, v.0, v.1);
         }
-        let _ = write!(o, "],\"cards\":{:?},\"boons\":{:?}}}", self.vig.cards, self.vig.have);
+        let _ = write!(o, "],\"bros\":{},\"cards\":{:?},\"boons\":{:?}}}", self.bros, self.vig.cards, self.vig.have);
         o
     }
     pub fn save(&self) -> String {
         let mut o = String::new();
         let _ = write!(
             o,
-            "2 {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "3 {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             self.class,
             self.seed,
             self.level,
@@ -4851,6 +4920,7 @@ impl Game {
         for v in &self.votives {
             let _ = write!(o, " {} {}", v.0, v.1);
         }
+        let _ = write!(o, " {}", self.bros);
         o
     }
     pub fn load(txt: &str) -> Option<Game> {
@@ -4860,9 +4930,9 @@ impl Game {
                 t.next()?.parse::<$t>().ok()?
             };
         }
-        // la versión 1 no tenía ni lacre ni exvotos
+        // la versión 1 no tenía ni lacre ni exvotos; la 2, ni hermanos
         let ver = n!(u32);
-        if !(1..=2).contains(&ver) {
+        if !(1..=3).contains(&ver) {
             return None;
         }
         let class = n!(u8).min(2);
@@ -4936,6 +5006,9 @@ impl Game {
                 let a = n!(u8).min(NS as u8 - 1);
                 g.votives.push((a, n!(f32)));
             }
+        }
+        if ver > 2 {
+            g.bros = n!(u32) & ((1 << BROTHERS) - 1);
         }
         g.recalc();
         g.enter(depth, mods, reward);

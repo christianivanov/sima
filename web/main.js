@@ -135,6 +135,12 @@
         else openP(t);
         return;
       }
+      if (k === 'Tab' || k === 'KeyM') {
+        e.preventDefault();
+        plan(canPlay() && $('#plan').hidden);
+        return;
+      }
+      if (k === 'Escape' && !$('#plan').hidden) return plan(false);
       if (k === 'Escape') {
         UI.isOpen ? UI.close() : openP('opts');
         return;
@@ -377,6 +383,64 @@
     mapC.arc(px - ox, py - oy, 1.8, 0, 7);
     mapC.fill();
   }
+  // el plano entero de lo que has pisado: no detiene el juego, se ve a través
+  function plan(on) {
+    const cvp = $('#plan');
+    if (on !== undefined) cvp.hidden = !on;
+    if (cvp.hidden) return;
+    const N = 64,
+      h = F(40),
+      wl = new Uint8Array(w.memory.buffer, w.wall_ptr(), N * N),
+      sn = new Uint8Array(w.memory.buffer, w.seen_ptr(), N * N),
+      wa = new Uint8Array(w.memory.buffer, w.water_ptr(), N * N * 4);
+    let a = N, b = N, c = 0, d = 0;
+    for (let i = 0; i < N * N; i++)
+      if (sn[i]) {
+        a = Math.min(a, i % N);
+        c = Math.max(c, i % N);
+        b = Math.min(b, (i / N) | 0);
+        d = Math.max(d, (i / N) | 0);
+      }
+    const side = Math.max(26, c - a + 3, d - b + 3),
+      S = Math.max(2, Math.floor((Math.min(VW * 0.94, VH * 0.72) * Math.min(2, devicePixelRatio)) / side)),
+      ox = (a + c + 1 - side) / 2,
+      oy = (b + d + 1 - side) / 2,
+      g = cvp.getContext('2d'),
+      px = (x, y, k, col) => {
+        g.fillStyle = col;
+        g.fillRect(Math.round((x - ox - k / 2) * S), Math.round((y - oy - k / 2) * S), Math.ceil(k * S), Math.ceil(k * S));
+      },
+      rhomb = (x, y, k, col) => {
+        g.fillStyle = col;
+        g.beginPath();
+        for (const [i, j] of [[0, -k], [k, 0], [0, k], [-k, 0]]) g.lineTo((x - ox + i) * S, (y - oy + j) * S);
+        g.fill();
+      };
+    if (cvp.width !== side * S) cvp.width = cvp.height = side * S;
+    cvp.style.width = cvp.style.height = (side * S) / Math.min(2, devicePixelRatio) + 'px';
+    g.clearRect(0, 0, cvp.width, cvp.height);
+    for (let y = b; y <= d; y++)
+      for (let x = a; x <= c; x++) {
+        const i = y * N + x;
+        if (!sn[i]) continue;
+        px(x + 0.5, y + 0.5, 1, wl[i] ? '#d98a2b' : '#2b2219');
+        // el agua honda se marca más: es por donde se cruza
+        if (!wl[i])
+          for (let k = 0; k < 4; k++) {
+            const q = wa[(y * 2 + (k >> 1)) * N * 2 + x * 2 + (k & 1)] / 255;
+            if (q > 0.5) px(x + 0.25 + (k & 1) / 2, y + 0.25 + (k >> 1) / 2, 0.5, q > 0.56 ? '#2f8fd0' : '#27455a');
+          }
+      }
+    const L = F(39);
+    for (let i = 0; i < L.length; i += 6) if (L[i + 2] >= 2) rhomb(L[i], L[i + 1], 0.6, ['', '', '#ffdd55', '#ff8440', '#5fe6c2', '#d48bff'][L[i + 2]]);
+    if (h[21] && sn[(h[23] | 0) * N + (h[22] | 0)]) {
+      rhomb(h[22], h[23], 1.5, '#0a0807');
+      rhomb(h[22], h[23], 1.1, '#bfe9ff');
+    }
+    rhomb(h[17], h[18], 1.25, '#0a0807');
+    rhomb(h[17], h[18], 0.9, '#fff6d8');
+  }
+  for (const q of ['#map', '#plan']) $(q).addEventListener('click', () => mode === 'play' && plan($('#plan').hidden));
   const toast = (t, s, c, h) => {
     const e = $('#toast'),
       d = document.createElement('div');
@@ -402,10 +466,13 @@
     if (hudN % 3 === 1) {
       ART.orb($('#olife'), h[0] / h[1], h[29] ? 'volt' : 'blood', t);
       ART.orb($('#omana'), h[2] / h[3], 'ice', t + 3);
-      ART.tenebrario(TEN, h[40], t, h[42]);
-      SB[6].classList.toggle('no', h[40] < 3 && !h[42]);
+      ART.tenebrario(TEN, h[40], t, h[42] || h[56]);
+      // en agua honda el tenebrario cambia de oficio, y tiene que notarse antes de pulsarlo
+      SB[6].classList.toggle('water', !!h[60] && (!!h[56] || (h[40] >= 3 && !h[42])));
+      SB[6].classList.toggle('no', h[40] < 3 && !h[42] && !h[56]);
       SB[6].classList.toggle('full', h[40] >= 15);
       document.body.classList.toggle('dark', !!h[42]);
+      document.body.classList.toggle('other', !!h[56]);
       if (h[40] >= 7 && !h[50] && !LS.get('ten')) {
         LS.set('ten', 1);
         toast(...TXT.tFirstDark, '#e6cf9a', 1);
@@ -475,7 +542,10 @@
         .map((k) => `${TXT.buffs[k][0]} ${Math.ceil(h[35 + k])}s`)
         .join(' · '),
     );
-    if (hudN % 8 === 1) minimap(h);
+    if (hudN % 8 === 1) {
+      minimap(h);
+      plan(canPlay() ? undefined : false);
+    }
     // fuera de combate y con todo lleno, el cuadro de mando se retira
     if (h[39] > 0 || h[0] < h[1] * 0.98) busy = t;
     $('#deck').classList.toggle('calm', t - busy > 4);
@@ -611,6 +681,7 @@
     const S = F(36).slice(),
       E = F(37).slice();
     GFX.spawn(F(43));
+    GFX.stir(F(47));
     w.flush();
     if (mode !== 'play') return;
     for (let i = 0; i < S.length; i += 4) SND.play(S[i], S[i + 1], S[i + 2], S[i + 3]);
@@ -649,6 +720,14 @@
       else if (k === 13) toast(...TXT.tStreak(a), '#f8cd72', 1);
       else if (k === 11) toast(TXT.tCrash, '', '#f8cd72', 1);
       else if (k === 9) toast(...TXT.tTear, RC[5]);
+      else if (k === 19) {
+        LS.set('agua', 2);
+        toast(TXT.tCross[0], +LS.get('cruces') > 2 ? '' : TXT.tCross[1], '#bfe9ff', 1);
+        LS.set('cruces', (+LS.get('cruces') || 0) + 1);
+      } else if (k === 20) toast(TXT.tEmerge, '', '#bfe9ff');
+      else if (k === 21) toast(...TXT.tDrown, '#ff7a7a', 1);
+      else if (k === 22) toast(...TXT.bros[a], '#f8cd72', 1);
+      else if (k === 23) toast(...TXT.tNeed(TXT.bros[a][0]), '#9fc4ff');
       else if (k === 8) {
         release();
         save();
@@ -1102,7 +1181,7 @@
     const h = F(40);
     if (h[25] !== ver) {
       ver = h[25];
-      GFX.setMap(new Uint8Array(w.memory.buffer, w.wall_ptr(), 4096).slice(), h[24]);
+      GFX.setMap(new Uint8Array(w.memory.buffer, w.wall_ptr(), 4096).slice(), h[24], new Uint8Array(w.memory.buffer, w.water_ptr(), 16384).slice());
     }
     fade = Math.min(1, fade + dt * 1.6);
     if (mode === 'play') zoomT = h[50] ? (h[50] === 4 ? 1.12 : 0.74) : h[54] > 0 ? 1.12 : h[13] >= 0 && VW < VH ? 1.15 : 1;
@@ -1117,6 +1196,10 @@
       hud(h, time);
       scene(h);
       vigil(h);
+      if (h[60] && h[40] >= 3 && !h[42] && !h[56] && !h[50] && !LS.get('agua')) {
+        LS.set('agua', 1);
+        toast(...TXT.tWater, '#bfe9ff', 1);
+      }
       if (h[55] > 0.9 && !h[50] && !LS.get('veil')) {
         LS.set('veil', 1);
         toast(...TXT.tVeil, '#9fc4ff', 1);
@@ -1125,7 +1208,8 @@
       if (saveT > 10) save();
     }
     SND.tick(mode === 'play' ? h[39] : 0, mode === 'play' && h[13] >= 0, h[24], {
-      dark: mode === 'play' && h[42],
+      dark: mode === 'play' && (h[42] || h[56]),
+      wet: h[61],
       walk: mode === 'play' && run && h[43] && !h[44] && !h[19],
       play: mode === 'play',
       low: mode === 'play' && run && !h[19] && h[0] / h[1] < 0.35 ? 1 - h[0] / h[1] / 0.35 : 0,

@@ -45,6 +45,29 @@ const UI = (() => {
       ${sel[0] === 'b' ? `<button class="b" data-craft="6" data-p="${k}" ${D.vot.length > 7 ? 'disabled' : poor(6)}>${TXT.votive[0]} ${cost(6)}<small>${TXT.votive[1]}</small></button>` : ''}
       ${fit.map(([s, v, n]) => `<button class="b vo" data-craft="7" data-p="${n * 16 + k}" ${poor(7)}>${TXT.graft(TXT.stat(s, 0).replace(/[+−-]?0([.,]0+)?\s*%?\s*/, '').trim(), Math.round(v * 100))} ${cost(7)}</button>`).join('')}</div>`;
   };
+  // qué ganas y qué pierdes, atributo por atributo, si cambias lo puesto por esto
+  function versus(i, at = i.to ?? i.slot) {
+    const o = D.equip[at],
+      m = new Map(),
+      put = (q, k) => q?.mods.forEach(([s, v]) => m.set(s, (m.get(s) || 0) + v * k)),
+      row = (v, t) => `<li class="${v > 0 ? 'good' : 'bad'}"><i>${v > 0 ? '▲' : '▼'}</i>${t}</li>`,
+      sign = (t, v) => (v < 0 ? '−' : '+') + t.replace(/^[+−-]/, '');
+    put(i, 1);
+    put(o, -1);
+    // la armadura propia de la pieza y la de sus afijos son la misma cosa: una sola línea
+    const arm = i.slot > 0 && i.slot < 5;
+    if (arm) m.set(17, (m.get(17) || 0) + i.val - (o?.val || 0));
+    const rows = [...m].filter(([, v]) => Math.abs(v) > 0.05).sort((a, b) => b[1] - a[1]);
+    let out = '';
+    if (!i.slot) {
+      const v = i.val - (o?.val || 0);
+      if (Math.abs(v) > 0.05) out += row(v, sign(TXT.baseVal(TXT.num(Math.abs(v), Math.abs(v) < 10 ? 1 : 0), i.slot), v));
+    }
+    out += rows.map(([s, v]) => row(v, sign(TXT.stat(s, Math.abs(v)), v))).join('');
+    if (o && o.u >= 0 && o.u !== i.u) out += `<li class="bad"><i>▼</i>${TXT.uq[o.u][1]}</li>`;
+    if (i.u >= 0 && o?.u !== i.u) out += `<li class="good"><i>▲</i>${TXT.uq[i.u][1]}</li>`;
+    return `<div class="vs"><small>${o ? TXT.vs(TXT.item(o)) : TXT.vsEmpty}</small><ul>${out || `<li>${TXT.vsSame}</li>`}</ul></div>`;
+  }
   // lo que llevas en esa casilla, resumido, para comparar sin ir y volver
   const worn = (i) => {
     const o = D.equip[i.to ?? i.slot];
@@ -79,7 +102,7 @@ const UI = (() => {
           .join(
             '',
           )}<button class="b" data-craft="4" ${D.tears ? '' : 'disabled'} style="color:var(--r5)">${TXT.corrupt[0]}<small>${TXT.corrupt[1]}</small></button></div>`;
-    return `<div class="detail s" style="--c:${RC[i.rar]}"><button class="cl" data-act="none" aria-label="${TXT.closeDetail}">${TXT.ico('x')}</button><div class="big-it">${ART.img(ART.itemKey(i))}</div><h3>${TXT.item(i)}</h3><div class="t">${TXT.slots[i.slot]} · ${TXT.rarity[i.rar]} · ${TXT.fromFloor(i.il)}</div>${own}<ul>${i.slot < 5 ? `<li>${TXT.baseVal(TXT.num(i.val, i.val < 10 ? 1 : 0), i.slot)}</li>` : ''}${i.slot === 0 ? `<li>${TXT.implicit[i.base]}</li>` : ''}${i.slot > 4 && i.base === 1 ? `<li>${TXT.implicitRes}</li>` : ''}${i.mods.map((m, k) => roll(m, k, peek ? null : i)).join('')}${i.u >= 0 ? `<li class="fx">${TXT.uq[i.u][1]}</li>` : ''}</ul>${i.u >= 0 ? `<p class="lore">${TXT.uqLore[i.u]}</p>` : ''}${bag ? worn(i) : ''}${peek ? `<p class="hint" style="margin:10px 0 0">${TXT.pinHint}</p></div>` : `<div class="acts">${bag ? `<button class="b p" data-act="equip">${TXT.equip}</button><button class="b" data-act="melt">${TXT.melt(TXT.num(i.v))}</button>` : `<button class="b" data-act="unequip" ${D.bag.length >= 30 ? 'disabled' : ''}>${TXT.unequip}</button>`}</div>${msg ? `<p class="good" style="margin:10px 0 0;font-weight:700">${msg}</p>` : ''}${cr}</div>`}`;
+    return `<div class="detail s" style="--c:${RC[i.rar]}"><button class="cl" data-act="none" aria-label="${TXT.closeDetail}">${TXT.ico('x')}</button><div class="big-it">${ART.img(ART.itemKey(i))}</div><h3>${TXT.item(i)}</h3><div class="t">${TXT.slots[i.slot]} · ${TXT.rarity[i.rar]} · ${TXT.fromFloor(i.il)}</div>${own}<ul>${i.slot < 5 ? `<li>${TXT.baseVal(TXT.num(i.val, i.val < 10 ? 1 : 0), i.slot)}</li>` : ''}${i.slot === 0 ? `<li>${TXT.implicit[i.base]}</li>` : ''}${i.slot > 4 && i.base === 1 ? `<li>${TXT.implicitRes}</li>` : ''}${i.mods.map((m, k) => roll(m, k, peek ? null : i)).join('')}${i.u >= 0 ? `<li class="fx">${TXT.uq[i.u][1]}</li>` : ''}</ul>${bag ? versus(i) : ''}${i.u >= 0 ? `<p class="lore">${TXT.uqLore[i.u]}</p>` : ''}${bag ? worn(i) : ''}${peek ? `<p class="hint" style="margin:10px 0 0">${TXT.pinHint}</p></div>` : `<div class="acts">${bag ? `<button class="b p" data-act="equip">${TXT.equip}</button><button class="b" data-act="melt">${TXT.melt(TXT.num(i.v))}</button>` : `<button class="b" data-act="unequip" ${D.bag.length >= 30 ? 'disabled' : ''}>${TXT.unequip}</button>`}</div>${msg ? `<p class="good" style="margin:10px 0 0;font-weight:700">${msg}</p>` : ''}${cr}</div>`}`;
   }
   // poner o quitar de un gesto: clic derecho, doble clic, dos toques o arrastrar
   function swap(k, second) {
@@ -181,7 +204,7 @@ const UI = (() => {
         .join('')}</div></div></div>`;
   }
   function tree() {
-    return `<div class="tw"><canvas id="tree"></canvas><div class="tp">${TXT.treeHead(D.pts, D.nodes)}</div><div class="tr acts" style="margin:0"><button class="b" data-act="ctr">${TXT.centre}</button></div><div class="ti" id="ti"></div></div>`;
+    return `<div class="tw"><canvas id="tree"></canvas><div class="tp">${TXT.treeHead(D.pts, D.nodes)}</div><button class="ctr" data-act="ctr" aria-label="${TXT.centre}" title="${TXT.centre}" hidden><svg viewBox="0 0 24 24"><path d="M12 2v6M12 16v6M2 12h6M16 12h6" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg></button><div class="ti" id="ti"></div></div>`;
   }
   function opts() {
     const o = hooks.opt;
@@ -210,8 +233,20 @@ const UI = (() => {
     if (b) b.scrollTop = sc;
     if (tab === 'tree') initTree();
   }
+  // el botón «atrás» del móvil cierra el panel, como en cualquier otra aplicación
+  let trail = false;
+  addEventListener('popstate', () => {
+    if (!trail) return;
+    trail = false;
+    if (!$('#panel').hidden) close();
+  });
   function open(t) {
     if (t) tab = t;
+    bro = null;
+    if (!trail && document.body.classList.contains('touch')) {
+      history.pushState({ panel: 1 }, '');
+      trail = true;
+    }
     sel = null;
     pick = null;
     msg = '';
@@ -220,6 +255,10 @@ const UI = (() => {
     draw();
   }
   function close() {
+    if (trail) {
+      trail = false;
+      history.back();
+    }
     $('#panel').hidden = true;
     $('#hud').classList.toggle('off', !$('#doors').hidden);
     hooks.closed();
@@ -240,6 +279,9 @@ const UI = (() => {
               : s === 14 || s === 15 || s === 6 || s === 12 || s === 22
                 ? '#f0e4d0'
                 : '#66dcbb';
+  // la Hermandad: null cerrada, -1 abierta sin elegir, y si no, el hermano que se mira
+  let bro = null;
+  const lit = () => TXT.bros.filter((_, k) => (D.bros >> k) & 1).length;
   let nodes = new Float32Array(0),
     tcv,
     sky;
@@ -253,7 +295,9 @@ const UI = (() => {
     const n = tv.n && nid(...tv.n);
     if (!tv.n || n < 0) {
       e.innerHTML =
-        `<span style="color:var(--dim)">${TXT.treeHint}</span>`;
+        bro === null
+          ? `<span style="color:var(--dim)">${TXT.treeHint}</span><div class="acts"><button class="b" data-act="bro">${TXT.bro} <small>${lit()}/${TXT.bros.length}</small></button></div>`
+          : `<button class="cl" data-act="bro" aria-label="${TXT.close}">${TXT.ico('x')}</button><h3>${TXT.bro} <small>${lit()}/${TXT.bros.length}</small></h3><div class="bros">${TXT.bros.map((_, k) => `<button data-bro="${k}" class="${(D.bros >> k) & 1 ? 'lit' : ''} ${bro === k ? 'on' : ''}" aria-label="${(D.bros >> k) & 1 ? TXT.bros[k][0] : '?'}"></button>`).join('')}</div>${bro < 0 ? `<p>${TXT.broHint}</p>` : (D.bros >> bro) & 1 ? `<p><b>${TXT.bros[bro][0]}</b>${TXT.bros[bro][1]}</p>` : `<p>${TXT.broLost(Math.floor(bro / 2) * 5 + (bro % 2 ? 4 : 2))}</p>`}`;
       return;
     }
     const [, , , , k, s, v, got, can] = nodes.subarray(n, n + 10);
@@ -265,6 +309,8 @@ const UI = (() => {
   let lastT = 0;
   function drawTree() {
     if (!tcv || !tcv.isConnected) return;
+    const c = $('#panel .ctr');
+    if (c) c.hidden = Math.hypot(tv.x, tv.y) < 1.1 && Math.abs(tv.z - 92) < 26;
     const r = tcv.getBoundingClientRect(),
       f = document.body.classList.contains('touch') ? 1.5 : 2,
       W = Math.max(2, Math.round(r.width / f)),
@@ -553,29 +599,81 @@ const UI = (() => {
   });
   document.addEventListener('pointerdown', (e) => {
     const c = cell(e);
-    if (e.pointerType !== 'mouse' || e.button || !c || !get(c.dataset.it)) return;
-    drag = { k: c.dataset.it, x: e.clientX, y: e.clientY, on: false, el: c };
+    if (e.button || !c || !get(c.dataset.it)) return;
+    drag = { k: c.dataset.it, x: e.clientX, y: e.clientY, on: false, el: c, id: e.pointerId };
+    // con el dedo, deslizar es desplazar la página: para coger un objeto hay que mantenerlo pulsado un momento
+    if (e.pointerType !== 'mouse') {
+      drag.hold = setTimeout(() => {
+        if (!drag) return;
+        lift();
+        move(drag.x, drag.y);
+        if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(12);
+      }, 170);
+    }
   });
+  // coge el objeto: enseña dónde encaja y, con el dedo, qué se gana y qué se pierde
+  function lift() {
+    drag.on = true;
+    drag.g = drag.el.cloneNode(true);
+    drag.g.className = 'it ghost';
+    drag.g.removeAttribute('data-it');
+    drag.g.style.width = drag.g.style.height = drag.el.offsetWidth + 'px';
+    $('#panel').append(drag.g);
+    drag.el.classList.add('gone');
+    fits(drag.k);
+    if (drag.k[0] === 'e') $('.bag').classList.add('can');
+    if (!drag.hold) return;
+    clearTimeout(tap.w);
+    $('#panel .body').scrollTo({ top: 0, behavior: 'smooth' });
+    drag.c = document.createElement('div');
+    drag.c.className = 'vsc';
+    $('#panel').append(drag.c);
+    weigh();
+  }
+  // la tarjeta de comparar mientras se arrastra; sobre un anillo concreto, compara con ese
+  function weigh(at) {
+    const i = get(drag.k),
+      bag = drag.k[0] === 'b';
+    if (bag && i.slot === 6) at = at === 6 || at === 7 ? at : i.to;
+    else at = undefined;
+    if (drag.at === at && drag.c.firstChild) return;
+    drag.at = at;
+    drag.c.style.setProperty('--c', RC[i.rar]);
+    const same = at === undefined || at === i.to;
+    drag.c.innerHTML = `<h3>${TXT.item(i)}</h3>${bag ? `${same ? `<div class="cmp"><div>${TXT.swap[0]} ${pct(i.dd)}</div><div>${TXT.swap[1]} ${pct(i.de)}</div></div>` : ''}${versus(i, at)}` : ''}<p class="hint">${bag ? TXT.dropOn : TXT.dropOff}</p>`;
+  }
+  function move(x, y) {
+    // el dedo tapa lo que lleva: el objeto va un poco por encima
+    const up = drag.hold ? 34 : 0;
+    drag.g.style.transform = `translate(${x}px,${y - up}px) translate(-50%,-50%)`;
+    if (drag.c) {
+      const s = document.elementFromPoint(x, y - up)?.closest?.('.doll [data-it]')?.dataset.it;
+      weigh(s && +s.slice(1));
+    }
+  }
+  // mientras se lleva algo, la página no se desplaza
+  document.addEventListener('touchmove', (e) => drag?.on && e.cancelable && e.preventDefault(), { passive: false });
   document.addEventListener('pointermove', (e) => {
     if (!drag) return;
-    if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 7) {
-      drag.on = true;
-      drag.g = drag.el.cloneNode(true);
-      drag.g.className = 'it ghost';
-      drag.g.removeAttribute('data-it');
-      drag.g.style.width = drag.g.style.height = drag.el.offsetWidth + 'px';
-      $('#panel').append(drag.g);
-      drag.el.classList.add('gone');
-      fits(drag.k);
-      if (drag.k[0] === 'e') $('.bag').classList.add('can');
+    if (e.pointerId !== drag.id) return;
+    if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > (drag.hold ? 10 : 7)) {
+      if (drag.hold) {
+        clearTimeout(drag.hold);
+        drag = null;
+        return;
+      }
+      lift();
     }
-    if (drag.on) drag.g.style.transform = `translate(${e.clientX}px,${e.clientY}px) translate(-50%,-50%)`;
+    if (drag.on) move(e.clientX, e.clientY);
   });
   const drop = (e) => {
+    if (drag && e.pointerId !== drag.id) return;
     const d = drag;
     drag = null;
+    clearTimeout(d?.hold);
     if (!d?.on) return;
     d.g.remove();
+    d.c?.remove();
     d.el.classList.remove('gone');
     $('.bag')?.classList.remove('can');
     fits(null);
@@ -585,16 +683,17 @@ const UI = (() => {
     setTimeout(() => removeEventListener('click', eat, true), 40);
     tap.k = null;
     if (e.type !== 'pointerup') return;
-    const t = document.elementFromPoint(e.clientX, e.clientY),
+    const t = document.elementFromPoint(e.clientX, e.clientY - (d.hold ? 34 : 0)),
       s = t?.closest('.doll [data-it]')?.dataset.it;
     if (d.k[0] === 'b' && t?.closest('.doll')) swap(d.k, s === 'e7' ? 1 : s === 'e6' ? 0 : undefined);
-    else if (d.k[0] === 'e' && t?.closest('.bag')) swap(d.k);
+    else if (d.k[0] === 'e' && t && !t.closest('.doll')) swap(d.k); // fuera del cuerpo todo es zurrón
   };
   document.addEventListener('pointerup', drop);
   document.addEventListener('pointercancel', drop);
   document.addEventListener('contextmenu', (e) => {
     const c = cell(e);
-    if (c) swap(c.dataset.it);
+    // en el móvil, mantener pulsado también pide el menú: ahí ya se está arrastrando
+    if (c && !drag) swap(c.dataset.it);
   });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -658,6 +757,11 @@ const UI = (() => {
         }
         return draw();
       }
+      if (d.bro) {
+        bro = +d.bro;
+        SND.play(16, 0.4);
+        return tinfo();
+      }
       if (d.sub) {
         sub = +d.sub;
         return draw();
@@ -706,6 +810,11 @@ const UI = (() => {
           break;
         case 'light':
           light();
+          break;
+        case 'bro':
+          bro = bro === null ? -1 : null;
+          tv.n = null;
+          tinfo();
           break;
         case 'ctr':
           tv.x = tv.y = 0;

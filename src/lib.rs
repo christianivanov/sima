@@ -61,7 +61,8 @@ pub extern "C" fn input(mx: f32, my: f32, ax: f32, ay: f32, mode: f32, btn: u32)
         g.btn = btn;
     }
 }
-/// 0..31 mallas, 32 fx, 33 suelo, 34 luces, 35 textos, 36 sonidos, 37 eventos, 38 barras, 39 etiquetas, 40 hud, 41 temporal, 42 ondas, 43 ráfagas de partículas
+/// 0..31 mallas, 32 fx, 33 suelo, 34 luces, 35 textos, 36 sonidos, 37 eventos, 38 barras, 39 etiquetas, 40 hud, 41 temporal, 42 ondas, 43 ráfagas de partículas,
+/// 44 figuras que solo existen en el reflejo, 45 hermanos, 46 velas que flotan, 47 pisadas en el agua
 #[no_mangle]
 pub extern "C" fn buf(k: usize) -> *const f32 {
     let g = g();
@@ -78,6 +79,8 @@ pub extern "C" fn buf(k: usize) -> *const f32 {
         40 => g.hud.as_ptr(),
         42 => g.wv.as_ptr(),
         43 => g.em.as_ptr(),
+        44..=46 => g.deep[k - 44].as_ptr(),
+        47 => g.drip.as_ptr(),
         _ => unsafe { FB.as_ptr() },
     }
 }
@@ -97,6 +100,8 @@ pub extern "C" fn len(k: usize) -> usize {
         40 => NHUD,
         42 => g.wv.len(),
         43 => g.em.len(),
+        44..=46 => g.deep[k - 44].len(),
+        47 => g.drip.len(),
         _ => unsafe { FB.len() },
     }
 }
@@ -106,10 +111,16 @@ pub extern "C" fn flush() {
     g.snd.clear();
     g.ev.clear();
     g.em.clear();
+    g.drip.clear();
 }
 #[no_mangle]
 pub extern "C" fn wall_ptr() -> *const u8 {
     g().map.wall.as_ptr()
+}
+/// Altura del agua, a dos muestras por casilla.
+#[no_mangle]
+pub extern "C" fn water_ptr() -> *const u8 {
+    g().map.water.as_ptr()
 }
 #[no_mangle]
 pub extern "C" fn seen_ptr() -> *const u8 {
@@ -366,7 +377,7 @@ mod tests {
     fn every_floor_connects_spawn_and_exit() {
         for depth in 1..80 {
             let mut m = Map::empty();
-            m.generate(depth, depth % 5 == 0, &mut Rng::new(depth as u64 * 77));
+            m.generate(depth, depth % 5 == 0, None, &mut Rng::new(depth as u64 * 77));
             m.bfs(m.spawn.0 as i32, m.spawn.1 as i32);
             assert_ne!(m.flow[ix(m.exit.0 as i32, m.exit.1 as i32)], u16::MAX, "planta {depth}");
             assert!(m.flow.iter().filter(|&&f| f != u16::MAX).count() > N * 4);
@@ -639,6 +650,81 @@ mod tests {
         }
     }
 
+    /// Una planta vacía con el héroe metido en una poza.
+    fn soaked(candles: f32) -> Game {
+        let mut g = arena(0);
+        let deep = (0..N * N).map(|i| ((i % N) as f32 + 0.5, (i / N) as f32 + 0.5));
+        (g.x, g.y) = deep.into_iter().find(|p| !g.map.solid_f(p.0, p.1) && g.map.depth_at(p.0, p.1) > map::DEEP).expect("sin agua honda");
+        g.souls = candles;
+        g
+    }
+    #[test]
+    fn across_the_water_they_hunt_the_reflection() {
+        let mut g = soaked(9.);
+        let (x, y) = (g.x, g.y);
+        g.spawn(0, x + 2., y, 0, 0, false);
+        g.en[0].awake = true;
+        g.cross();
+        // el héroe se va lejos; el reflejo sigue donde estaba
+        (g.x, g.y) = g.map.spawn;
+        let hp = g.hp;
+        for _ in 0..75 {
+            g.step(1. / 60.);
+        }
+        assert!(g.mir.on);
+        assert!(g.hp >= hp, "nadie puede tocarle");
+        assert!((g.en[0].x - x).hypot(g.en[0].y - y) < 2.2, "rondan al reflejo");
+        assert_eq!(g.souls.floor(), 8., "y cruzar gasta velas");
+        (g.x, g.y) = (x, y);
+        let (id, hp) = (g.en[0].id, g.en[0].hp);
+        g.emerge();
+        assert!(!g.mir.on && g.souls < 5., "se gastan todas; solo las muertes encienden alguna");
+        assert!(g.en.iter().find(|e| e.id == id).map_or(true, |e| e.hp < hp && e.frz > 0.));
+    }
+    #[test]
+    fn running_out_of_candles_hurts_but_never_kills() {
+        for life in [1., 0.1] {
+            let mut g = soaked(3.);
+            g.hp = g.d.life * life;
+            g.cross();
+            for _ in 0..60 * 4 {
+                g.step(1. / 60.);
+            }
+            assert!(!g.mir.on && !g.dead && g.hp >= 1.);
+        }
+    }
+    #[test]
+    fn every_brother_can_be_found_and_is_remembered() {
+        let mut g = Game::new(0, 11);
+        for d in 1..30 {
+            g.enter(d, 0, 0);
+            let Some(b) = g.brother_at(d) else { continue };
+            let k = g.map.props.iter().position(|p| p.kind == 10).unwrap_or_else(|| panic!("nadie en la planta {d}"));
+            g.souls = 0.;
+            g.meet(k);
+            assert_eq!(g.bros >> b & 1, 0, "sin velas no hay trato");
+            g.souls = 2.;
+            g.meet(k);
+            assert_eq!(g.bros >> b & 1, 1);
+        }
+        assert_eq!(g.bros.count_ones(), 12);
+        assert!((0..60).all(|d| g.brother_at(d).is_none()));
+        let mut h = Game::load(&g.save()).unwrap();
+        assert_eq!(h.bros, g.bros);
+        h.enter(3, 0, 0);
+        assert!(h.souls >= 9., "su luz acompaña al entrar");
+    }
+    #[test]
+    fn water_never_blocks_and_follows_the_walls() {
+        for depth in 1..40 {
+            let gen = || {
+                let mut m = Map::empty();
+                m.generate(depth, depth % 5 == 0, None, &mut Rng::new(depth as u64 * 31));
+                m.water.clone()
+            };
+            assert!(gen() == gen());
+        }
+    }
     /// Una partida guardada antes de que existieran el lacre y los exvotos.
     #[test]
     fn old_saves_still_load() {

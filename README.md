@@ -55,6 +55,16 @@ Every kill lights a candle, and every candle adds a ray to the golden halo behin
 
 It comes from *Tenebrae*, the Holy Week service where candles are put out one at a time until the church is dark. It is also why the whole renderer is built around light.
 
+### You can cross the water
+
+Look down. From the second floor on, whoever walks under you in the water is not you: a hooded brother holding a lit candle, copying your steps, a little later on every floor.
+
+Blow out your candles in deep water and you trade places. The room turns inside out. Shadows give light, lamps give darkness, and a starry vault that was never up there opens under your feet. Your reflection stays behind and the horde goes for it, while you walk past unseen and unable to strike. Each candle is one short breath. Come up through other water and whatever is left bursts out as cold. Run out first and the water keeps a quarter of your life.
+
+<p align="center"><img src="docs/crossing.jpg" alt="The other side of the water: the hero walks away in inverted light over a starry blue vault, while the reflection stays behind" width="100%"></p>
+
+Twelve brothers never came back up. They kneel in the dark, each with a dead candle. Give one of yours and he tells you his part of what happened on the seventh day. From then on he lends you his light at the start of every floor.
+
 ## Five zones, four bosses, no last floor
 
 | | |
@@ -81,12 +91,12 @@ Nothing here is a mock-up: press <kbd>F2</kbd> in game to walk through these buf
 | Pass | A horde on floor 23 | What it buys |
 |---|--:|---|
 | Emitters, cascades, light map | 1.0 ms | Global illumination for any number of lights |
-| Projected shadows | 1.1 ms | The horde's own silhouettes, thrown by your torch |
-| Reflection | 2.1 ms | Flooded floors, and nothing at all in dry zones |
-| Scene | 5.2 ms | Every creature, wall and tile, with normals for the ink |
+| Projected shadows | 1.2 ms | The horde's own silhouettes, thrown by your torch |
+| Reflection | 3.5 ms | The room upside down, only inside the part of the screen that has water |
+| Scene | 5.7 ms | Every creature, wall and tile, with normals for the ink |
 | Fog and particles | 2.5 ms | Air that takes light, and 12,288 sparks |
-| Glow and particle physics | 0.2 ms | |
-| **Whole frame** | **12.1 ms** | **It has to fit in 16.7 for 60 fps** |
+| Water, glow and particle physics | 0.3 ms | Waves on a 256×256 grid, glow, sparks |
+| **Whole frame** | **14.2 ms** | **It has to fit in 16.7 for 60 fps** |
 
 ### Light: radiance cascades in flatland
 
@@ -123,7 +133,9 @@ for (var i = 0; i < n; i++) {
 
 - **Particles never touch the CPU.** The simulation sends bursts, sixteen numbers each, and compute shaders spawn and move 12,288 particles that collide with the real walls. Ultra raises it to 32,768.
 - **Fog you can light.** A short march through the air samples the same light map, so mist glows around a fire and goes grey in a corner.
-- **Flooded floors** reflect a second, mirrored drawing of the scene, with ripples that only move in whole pixels.
+- **Water is simulated, not scrolled.** A compute shader solves the wave equation around the camera. Every footstep, blast and drip from the ceiling pushes it, and the waves bounce off the real walls.
+- **The reflection knows more than the room.** It is a second drawing of the scene at full resolution, and it holds things the first one does not: the brother under your feet, a painted vault, whoever is hiding in the dark.
+- **Turning light inside out costs nothing.** Every surface asks one function how lit it is. On the other side, that single function answers the opposite.
 
 ### Pixel art, rendered
 
@@ -158,7 +170,7 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 
 ## Sound without a single sample
 
-- **44 effects**, modelled at start-up from resonant modes, grains, formants and filtered noise. Most have several takes.
+- **47 effects**, modelled at start-up from resonant modes, grains, formants and filtered noise. Most have several takes.
 - **Mastered in code.** Each effect goes through crossovers that limit its share of sub-bass and hiss, then loudness matching and a soft knee. That is what keeps forty enemies from turning into mud.
 - **Voices have priorities.** When there are too many, what matters steals the slot. Dangerous attacks cut through with a rising, reversed scrape.
 - **Music** is endless variations on *La Folía*, a 17th-century ground bass, on Karplus-Strong guitar and harpsichord, viola, organ and choir. It steps forward with the fight.
@@ -176,7 +188,7 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 | Problem | Answer |
 |---|---|
 | Reading the GPU back stalls the frame | Nobody waits. The copy is mapped when it is ready, the rules stay neutral until it arrives, and a reading from the previous floor is thrown away |
-| A crowd is mostly vertices, not pixels | Only what fits on screen is sent, solid things are drawn before the floor they hide, and reflections are drawn at half size because water bends them anyway |
+| A crowd is mostly vertices, not pixels | Only what fits on screen is sent, solid things are drawn before the floor they hide, and reflections are clipped to the water and skip every other frame on slower machines |
 | A smooth camera makes pixel art crawl | The world only moves in whole pixels, and the canvas slides by the fraction that is left |
 | Light probes swim when the view moves | The light map travels in whole probe steps, never in between |
 | Endless floors overflow their own numbers | Growth turns linear at floor 400, and a test walks floor 1,000,001 |
@@ -188,7 +200,7 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 |:-:|:-:|
 | ![The crafting bench on one affix](docs/item.jpg) | ![The infinite passive tree](docs/altarpiece.jpg) |
 
-- **Gear without menus.** Point at a piece to see it next to what you wear. Right click, double click or drag to put it on or take it off. On a phone, two taps.
+- **Gear without menus.** Point at a piece to see, attribute by attribute, what you would gain and lose. Right click, double click or drag to wear it or take it off. On a phone, hold and drag: the comparison follows your finger.
 - **11 skills and 18 supports.** Chain, fork, return, echo, detonate, multiply. Each support shows its real multiplier on your damage, including when it costs you some.
 - **31 affixes and 13 uniques.** Every roll shows its possible range, and every piece tells you what share of your damage it carries.
 - **Luck decides what you find, not what you finish.** In an endless game, crafting needs a ceiling you can actually reach:
@@ -208,7 +220,8 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 | Move · aim | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> · mouse |
 | Skills | left and right click, <kbd>Q</kbd> <kbd>E</kbd> |
 | Dodge · flask | <kbd>Space</kbd> · <kbd>F</kbd> |
-| Blow out the candles | <kbd>R</kbd> |
+| Blow out the candles, or cross in deep water | <kbd>R</kbd> |
+| Map | <kbd>Tab</kbd>, or tap the small one |
 | Mobile | floating stick, automatic attack |
 
 ## Run it
@@ -222,7 +235,7 @@ python3 -m http.server -d web 8000
 Then open http://localhost:8000 in a browser with WebGPU: current Chrome or Edge, on Android too, or Safari 26 and later. `web/` is fully static, and the included workflow deploys it to GitHub Pages on every push to `main`.
 
 ```sh
-cargo test --release        # maps, tree, combat, zone laws, bosses, crafting, vigil, daily, old saves, floor 1,000,001
+cargo test --release        # maps, tree, combat, zone laws, bosses, crafting, vigil, daily, water, old saves, floor 1,000,001
 node tools/lang.mjs         # both languages have every string
 node tools/bot.mjs all 25   # a bot plays all three classes and reports deaths and timings
 ```
@@ -233,6 +246,7 @@ node tools/bot.mjs all 25   # a bot plays all three classes and reports deaths a
 | `src/gait.rs` | footsteps: how far, which way and how much to lean |
 | `src/map.rs` | floor generation, flow field, line of sight |
 | `src/data.rs` | skills, supports, affixes, items, passive tree |
+| `src/water.rs` | ripples, crossing to the other side, the lost brothers |
 | `src/rites.rs` | cinematics, the vigil, light as a rule, the crafting bench |
 | `web/gpu.js` · `web/wgsl/` | WebGPU renderer: cascades, particles, fog, reflections, pixel pipeline |
 | `web/models.js` · `web/art.js` | procedural creatures, props and illustrations |

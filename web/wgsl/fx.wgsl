@@ -104,6 +104,10 @@ fn lit(z: vec2f) -> vec3f { return band(lm(z) * (1. - .86 * shd(z))); }
       }
       c = C.rgb * cr * q * (.62 + .28 * sin(G.t * 6. - r * 9.)) * C.a; al = cr * q * C.a;
     }
+    case 19: { // gota de cera: cuaja en el suelo y guarda un rato el calor
+      let n = vn(z * 21.) * .35; let m = step(r + n, .82); let hot = exp(-t * .55); let L = lm(z);
+      c = (C.rgb * (L * 1.1 + G.amb * 2.) * mix(.62, 1., step(u.y + n, .1)) + vec3f(1.3, .55, .14) * hot * ss(.9, .1, r) * .7) * m * C.a; al = m * C.a;
+    }
     default: {}
   }
   if (al < .004 && dot(c, c) < .00002) { discard; } return vec4f(c, al);

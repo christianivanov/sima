@@ -19,6 +19,8 @@ struct Globals {
   wv: array<vec4f, 8>, // ondas en pantalla: centro, radio, fuerza
   we: array<vec4f, 8>, // elemento y achatamiento
   ww: array<vec4f, 8>, // las mismas ondas en el mundo, para empujar partículas
+  oth: vec4f, // el otro lado del agua: centro, radio y si se está allí
+  mir: vec4f, // 1 si este dibujo es el reflejo, pisadas en el agua
 }
 @group(0) @binding(0) var<uniform> G: Globals;
 @group(0) @binding(1) var lin: sampler;
@@ -48,6 +50,8 @@ fn bayer(q: vec2i) -> f32 {
 fn by4() -> f32 { return bayer(vec2i(FC) + G.bo); }
 fn bnd(v: f32, n: f32) -> f32 { return max(floor(v * n + .5 + by4() * .5), 0.) / n; }
 fn lum(c: vec3f) -> f32 { return dot(c, LUMA); }
+// 1 donde el mundo está del revés
+fn oth(w: vec2f) -> f32 { return step(length(w - G.oth.xy), G.oth.z - .001); }
 fn solid(w: vec2f) -> f32 { return textureLoad(tOcc, clamp(vec2i(floor(w)), vec2i(0), vec2i(63)), 0).r; }
 
 struct VUv { @builtin(position) pos: vec4f, @location(0) v: vec2f }

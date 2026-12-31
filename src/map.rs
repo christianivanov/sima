@@ -13,11 +13,19 @@ pub struct Prop {
     pub on: bool,
     pub t: f32,
 }
-// tipos de prop: 0 urna, 1 cofre, 2 brasero, 3 pilar, 4 huesos, 5 velas, 6 cristal, 7 hongos, 8 santuario, 9 escombro
+// tipos de prop: 0 urna, 1 cofre, 2 brasero, 3 pilar, 4 huesos, 5 velas, 6 cristal, 7 hongos, 8 santuario, 9 escombro,
+// 10 hermano caído, 11 vela que flota
+/// Lado de la rejilla del agua: dos muestras por casilla.
+pub const NW: usize = N * 2;
+/// Orilla y calado a partir del cual se puede cruzar.
+pub const SHORE: f32 = 0.5;
+pub const DEEP: f32 = 0.56;
 
 pub struct Map {
     pub wall: Vec<u8>,
     pub seen: Vec<u8>,
+    /// Altura del agua: por encima de `SHORE` moja, por encima de `DEEP` cubre.
+    pub water: Vec<u8>,
     pub flow: Vec<u16>,
     pub props: Vec<Prop>,
     pub spawn: (f32, f32),
@@ -35,6 +43,7 @@ impl Map {
         Map {
             wall: vec![1; N * N],
             seen: vec![0; N * N],
+            water: vec![0; NW * NW],
             flow: vec![u16::MAX; N * N],
             props: vec![],
             spawn: (32., 32.),
@@ -80,7 +89,8 @@ impl Map {
         self.carve(x - 1, y - 1, w, w);
     }
 
-    pub fn generate(&mut self, depth: u32, boss: bool, r: &mut Rng) {
+    /// `bro`: qué hermano espera en esta planta, si queda alguno.
+    pub fn generate(&mut self, depth: u32, boss: bool, bro: Option<u8>, r: &mut Rng) {
         self.version += 1;
         self.wall.iter_mut().for_each(|w| *w = 1);
         self.seen.iter_mut().for_each(|w| *w = 0);
@@ -230,6 +240,106 @@ impl Map {
             self.exit = ((b % N) as f32 + 0.5, (b / N) as f32 + 0.5);
         }
         self.decorate(boss, r);
+        if let Some(b) = bro {
+            self.seat(b);
+        }
+        self.flood(boss);
+    }
+    /// Sienta al hermano en un hueco despejado, a medio camino entre la entrada y la salida.
+    fn seat(&mut self, b: u8) {
+        self.bfs(self.spawn.0 as i32, self.spawn.1 as i32);
+        let goal = self.flow[ix(self.exit.0 as i32, self.exit.1 as i32)] as i32 * 9 / 20;
+        let mut best = (i32::MAX, 0, 0);
+        for y in 4..NI - 5 {
+            for x in 4..NI - 5 {
+                let open = (-1..=2).all(|j| (-1..=1).all(|i| !self.solid(x + i, y + j)));
+                let d = (self.flow[ix(x, y)] as i32 - goal).abs();
+                let free = !self.props.iter().any(|p| matches!(p.kind, 1 | 2 | 8) && (p.x - x as f32).hypot(p.y - y as f32) < 2.5);
+                if open && free && d < best.0 {
+                    best = (d, x, y);
+                }
+            }
+        }
+        if best.0 < i32::MAX {
+            let (x, y) = (best.1 as f32 + 0.5, best.2 as f32 + 0.5);
+            self.props.retain(|p| (p.x - x).hypot(p.y - y) > 1.1);
+            self.props.push(Prop { x, y, kind: 10, a: b as f32, s: 1., on: true, t: 0. });
+        }
+    }
+    /// Nivel del agua en un punto, entre 0 y 1.
+    pub fn depth_at(&self, x: f32, y: f32) -> f32 {
+        let (u, v) = ((x * 2. - 0.5).clamp(0., NW as f32 - 1.01), (y * 2. - 0.5).clamp(0., NW as f32 - 1.01));
+        let (i, j, f, g) = (u as usize, v as usize, u.fract(), v.fract());
+        let at = |i: usize, j: usize| self.water[j * NW + i] as f32 / 255.;
+        (at(i, j) * (1. - f) + at(i + 1, j) * f) * (1. - g) + (at(i, j + 1) * (1. - f) + at(i + 1, j + 1) * f) * g
+    }
+    /// Charcos donde la losa se ha hundido y unas cuantas pozas hondas con velas flotando.
+    /// Lleva su propio azar, sacado de los muros: así el agua no mueve nada de lo demás.
+    fn flood(&mut self, boss: bool) {
+        self.water.fill(0);
+        if self.biome == 2 {
+            return; // en la fragua no queda ni gota
+        }
+        let seed = self.wall.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &w| (h ^ w as u64).wrapping_mul(0x100_0000_01b3));
+        let mut r = Rng::new(seed);
+        let salt = seed as u32;
+        let hash = |x: i32, y: i32| {
+            let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ salt;
+            h = (h ^ h >> 15).wrapping_mul(0x2C1B_3C6D);
+            h = (h ^ h >> 12).wrapping_mul(0x297A_2D39);
+            (h ^ h >> 15) as f32 / u32::MAX as f32
+        };
+        let vn = |x: f32, y: f32| {
+            let (i, j) = (x.floor(), y.floor());
+            let s = |t: f32| t * t * (3. - 2. * t);
+            let (f, g) = (s(x - i), s(y - j));
+            let (i, j) = (i as i32, j as i32);
+            (hash(i, j) * (1. - f) + hash(i + 1, j) * f) * (1. - g) + (hash(i, j + 1) * (1. - f) + hash(i + 1, j + 1) * f) * g
+        };
+        let mut pools: Vec<(f32, f32, f32)> = vec![];
+        let want = if boss { 0 } else { 4 };
+        for _ in 0..400 {
+            if pools.len() >= want {
+                break;
+            }
+            let (x, y) = (r.ri(4, NI - 5), r.ri(4, NI - 5));
+            let open = (-1..=1).all(|j| (-2..=2).all(|i| !self.solid(x + i, y + j)));
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            // la primera queda cerca de la entrada, para que se descubra pronto
+            let near = (fx - self.spawn.0).hypot(fy - self.spawn.1);
+            let fits = if pools.is_empty() { (3.5..13.).contains(&near) } else { near > 9. };
+            if open && fits && (fx - self.exit.0).hypot(fy - self.exit.1) > 5. && pools.iter().all(|p| (p.0 - fx).hypot(p.1 - fy) > 9.) {
+                pools.push((fx, fy, r.r(1.7, 2.5)));
+            }
+        }
+        // cada hermano caído tiene el agua delante
+        pools.extend(self.props.iter().filter(|p| p.kind == 10).map(|p| (p.x, p.y + 1.5, 1.7)));
+        let low = [0.505, 0.565, 9., 0.50, 0.52][self.biome as usize];
+        for j in 0..NW {
+            for i in 0..NW {
+                let (x, y) = (i as f32 * 0.5 + 0.25, j as f32 * 0.5 + 0.25);
+                let (mut u, mut v, mut a, mut f) = (x * 0.31, y * 0.31, 0.5, 0.031);
+                for _ in 0..3 {
+                    f += a * vn(u, v);
+                    (u, v, a) = (u * 2.03 + 17.1, v * 2.03 + 17.1, a * 0.5);
+                }
+                f += SHORE - low;
+                for p in &pools {
+                    let d = ((x - p.0).hypot((y - p.1) * 1.25) + (vn(x * 1.3, y * 1.3) - 0.5) * 0.9) / p.2;
+                    f = f.max(SHORE + 0.20 * (1. - d));
+                }
+                self.water[j * NW + i] = (f.clamp(0., 1.) * 255.) as u8;
+            }
+        }
+        for p in pools.iter().take(want) {
+            for k in 0..3 {
+                let a = k as f32 * 2.1 + r.r(0., 1.2);
+                let (x, y) = (p.0 + a.cos() * p.2 * 0.42, p.1 + a.sin() * p.2 * 0.34);
+                if !self.box_hit(x, y, 0.2) {
+                    self.props.push(Prop { x, y, kind: 11, a: r.r(0., 6.28), s: r.r(0.85, 1.2), on: true, t: r.f() * 9. });
+                }
+            }
+        }
     }
     pub fn roomy(&self, x: i32, y: i32) -> bool {
         for j in -1..=1 {

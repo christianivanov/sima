@@ -875,6 +875,51 @@ const SND = (() => {
     ],
     // 37 racha: dos campanadas que suben
     37: [1, () => add(bell(440, 1.5, 2.2), bell(587.3, 1.4, 2.2), 0.11, 0.9), 0.45, -2],
+    // 45 chapoteo: aire que entra en el agua y burbujas que suben de tono
+    45: [
+      4,
+      () => {
+        const b = env(
+          filt(noise(0.4), 'bp', (t) => 900 + 1500 * Math.exp(-t * 14), 0.8),
+          hit(0.008, 16),
+        );
+        for (let i = 0; i < 5; i++) add(b, sweep(0.09, R(320, 620), R(800, 1500), 32), 0.03 + Math.random() * 0.2, R(0.15, 0.4));
+        return b;
+      },
+      0.45,
+      -8,
+    ],
+    // 46 cruzar: todo se hunde de golpe y queda un coro bajo el agua
+    46: [
+      1,
+      () => {
+        const b = env(
+          filt(noise(2.2), 'lp', (t) => 3800 * Math.exp(-t * 3.2) + 130, 0.8),
+          (t) => Math.min(1, t * 40) * Math.exp(-t * 1.5),
+        );
+        add(b, sweep(1.6, 150, 38, 1.8, 0.5), 0, 1.4);
+        for (const f of [220, 277.2, 329.6]) add(b, bell(f, 2, 1.5), 0.18, 0.13);
+        for (let i = 0; i < 12; i++) add(b, sweep(0.12, R(180, 420), R(500, 1100), 24), R(0.2, 1.5), R(0.08, 0.25));
+        return b;
+      },
+      0.8,
+      1,
+    ],
+    // 47 emerger: el agua sube y rompe hacia arriba
+    47: [
+      1,
+      () => {
+        const b = env(
+          filt(noise(1.7), 'bp', (t) => 300 + 3400 * Math.exp(-Math.pow((t - 0.16) * 5, 2)) + 500 * Math.exp(-t * 2), 0.7),
+          (t) => (t < 0.14 ? Math.pow(t / 0.14, 2) : Math.exp(-(t - 0.14) * 3.4)),
+        );
+        add(b, thump(84, 4, 1), 0.12, 1.5);
+        add(b, glass(14, 1500, 5200, 1.2, 8), 0.14, 0.5);
+        return b;
+      },
+      0.7,
+      2,
+    ],
     // 38 corazón: solo se oye cuando te queda poca vida
     38: [2, () => add(sweep(0.5, 96, 58, 15, 0.5), sweep(0.3, 84, 52, 17, 0.5), 0.19, 0.7), 0.05, -5],
     // ambiente: gota, cadena, susurro, lamento
@@ -1705,7 +1750,8 @@ const SND = (() => {
         foot ^= 1;
         stepT = R(0.3, 0.37);
         walkT = Math.min(walkT + stepT, 12);
-        play(32, (foot ? 0.34 : 0.24) * R(0.6, 1.1) * (1 - walkT * 0.045) * (danger ? 0.5 : 1), foot ? 0.09 : -0.09);
+        if (s.wet) play(45, 0.16 * R(0.6, 1.1), foot ? 0.09 : -0.09);
+        play(32, (s.wet ? 0.4 : 1) * (foot ? 0.34 : 0.24) * R(0.6, 1.1) * (1 - walkT * 0.045) * (danger ? 0.5 : 1), foot ? 0.09 : -0.09);
       }
     }
     if (!s.walk) walkT = Math.max(0, walkT - (s.dt || 0.016) * 2);
