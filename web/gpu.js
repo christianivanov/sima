@@ -764,8 +764,9 @@ const GFX = (() => {
       cz = hud[27],
       low = o.tier > 1,
       far = hud[59] > 0,
-      // sin potencia de sobra el reflejo se dibuja un fotograma sí y otro no, y solo al final se suelta; al otro lado, nunca
-      wet = biome !== 2 && (far || !(o.tier > 1)),
+      // el agua es parte de las reglas: se dibuja siempre. Lo que se suelta sin potencia es el reflejo, primero un fotograma de cada dos; al otro lado, nunca
+      wet = biome !== 2,
+      ref = wet && (far || !(o.tier > 1)),
       old = lmo;
     camera(cx, cz, o.shake, o.zoom);
     lmo = [Math.round((cx - LM / 2) / SNAP) * SNAP, Math.round((cz - LM / 2 - 0.5) / SNAP) * SNAP];
@@ -774,7 +775,7 @@ const GFX = (() => {
     gf.set(vp, 0);
     gf.set([...eye, t, hud[17], 0, hud[18], dk], 16);
     gf.set([b.amb[0] + 0.012 * dk, b.amb[1] + 0.018 * dk, b.amb[2] + 0.034 * dk, Math.floor(t * 10) / 10], 24);
-    gf.set([...b.rim, b.rough, ...b.fog, (1 - dk) * (1 - ecl), ...right, +wet, ...up, biome], 28);
+    gf.set([...b.rim, b.rough, ...b.fog, (1 - dk) * (1 - ecl), ...right, wet + ref, ...up, biome], 28);
     gf.set([...lmo, 1 / LM, clip[1], ...old, 1 / LM, clip[0], ...grid, W, H, ...b.bounce, Math.min(o.dt ?? 0.016, 0.05)], 44);
     gf.set([...b.grade, o.bri || 1.05, ...b.shade, o.fade], 60);
     gi[72] = bo[0];
@@ -993,7 +994,7 @@ const GFX = (() => {
     }
     p.end();
     // reflejo: la misma escena del revés, solo donde puede haber agua
-    const sea = wet && (far || !(o.tier > 0) || (odd ^= 1)) && shore();
+    const sea = ref && (far || !(o.tier > 0) || (odd ^= 1)) && shore();
     if (sea) {
       p = pass('reflejo', [V.rx], V.rd);
       p.setScissorRect(...sea);

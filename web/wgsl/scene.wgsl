@@ -64,7 +64,8 @@ struct VFl { @builtin(position) pos: vec4f, @location(0) w: vec3f }
       let dp = ss(.5, .60, lv); let g = swell(z); let T = G.tq; let Lw = mix(L, vec3f(.30, .42, .50), ot);
       // la pendiente del agua desplaza el reflejo en píxeles enteros; en reposo, apenas respira
       let br = sin(w.z * 5. + T * 1.3 + vn(z * 1.7) * 6.) * .5; let of0 = floor(vec2f(g.x * 40. + br, g.y * 26.) * mix(.5, 1., dp) + .5);
-      let Q = textureLoad(tRx, clamp(vec2i(FC + of0), vec2i(0), vec2i(G.res) - 1), 0); let R = Q.rgb + vault(z + of0 / 32.) * (1. - min(Q.a, 1.)) * mix(1., 1.5, ot);
+      var Q = vec4f(0); if (G.wet > 1.5) { Q = textureLoad(tRx, clamp(vec2i(FC + of0), vec2i(0), vec2i(G.res) - 1), 0); } // 1: agua sin reflejo; 2: con él
+      let R = Q.rgb + vault(z + of0 / 32.) * (1. - min(Q.a, 1.)) * mix(1., 1.5, ot);
       var tis = array<vec3f, 5>(vec3f(.10, .30, .31), vec3f(.16, .32, .46), vec3f(1), vec3f(.20, .29, .10), vec3f(.22, .17, .42)); let bod = mix(tis[B], vec3f(.13, .20, .28), ot);
       // tres calados de color plano: orilla que deja ver la losa, medio y hondo
       let st3 = floor(dp * 3. + by4() * .5 + .5) / 3.; let through = mix(.62, .02, st3);
