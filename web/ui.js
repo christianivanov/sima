@@ -10,7 +10,8 @@ const UI = (() => {
     pick = null,
     hooks,
     tv = { x: 0, y: 0, z: 92, n: null },
-    msg = '';
+    msg = '',
+    pop = null; // casilla que acaba de cambiar, para que se note adónde ha ido el objeto
   const call = (f, ...a) => {
     const r = w[f](...a);
     D = hooks.data();
@@ -18,7 +19,7 @@ const UI = (() => {
   };
   const it = (i, k, s) =>
     i
-      ? `<button class="it ${s ? 'sel' : ''} ${i.dd !== undefined && i.dd + i.de > 0.02 ? 'up' : ''} ${i.cor ? 'cor' : ''}" style="--c:${RC[i.rar]}" data-it="${k}" aria-label="${TXT.item(i)}">${ART.img(ART.itemKey(i))}</button>`
+      ? `<button class="it ${s ? 'sel' : ''} ${pop === k ? 'pop' : ''} ${i.dd !== undefined && i.dd + i.de > 0.02 ? 'up' : ''} ${i.cor ? 'cor' : ''}" style="--c:${RC[i.rar]}" data-it="${k}" aria-label="${TXT.item(i)}">${ART.img(ART.itemKey(i))}${k[0] === 'e' ? `<span class="off" data-off="${k}" title="${TXT.unequip}">×</span>` : ''}</button>`
       : `<button class="it e" data-it="${k}" aria-label="${TXT.slots[+k.slice(1)] || TXT.empty}">${k[0] === 'e' ? ART.img('i' + k.slice(1)) : ''}</button>`;
   const get = (k) => k && (k[0] === 'e' ? D.equip[+k.slice(1)] : D.bag[+k.slice(1)]);
   const pct = (v) => `<span class="${v >= 0 ? 'good' : 'bad'}">${v >= 0 ? '+' : '−'}${TXT.num(Math.abs(v) * 100, 1)}%</span>`;
@@ -44,11 +45,20 @@ const UI = (() => {
       ${sel[0] === 'b' ? `<button class="b" data-craft="6" data-p="${k}" ${D.vot.length > 7 ? 'disabled' : poor(6)}>${TXT.votive[0]} ${cost(6)}<small>${TXT.votive[1]}</small></button>` : ''}
       ${fit.map(([s, v, n]) => `<button class="b vo" data-craft="7" data-p="${n * 16 + k}" ${poor(7)}>${TXT.graft(TXT.stat(s, 0).replace(/[+−-]?0([.,]0+)?\s*%?\s*/, '').trim(), Math.round(v * 100))} ${cost(7)}</button>`).join('')}</div>`;
   };
-  function detail() {
-    const i = get(sel);
+  // lo que llevas en esa casilla, resumido, para comparar sin ir y volver
+  const worn = (i) => {
+    const o = D.equip[i.to ?? i.slot];
+    return o
+      ? `<div class="worn" style="--c:${RC[o.rar]}"><small>${TXT.worn}</small><h3>${TXT.item(o)}</h3><ul>${o.slot < 5 ? `<li>${TXT.baseVal(TXT.num(o.val, o.val < 10 ? 1 : 0), o.slot)}</li>` : ''}${o.mods.map((m) => `<li>${TXT.stat(m[0], m[1])}</li>`).join('')}${o.u >= 0 ? `<li class="fx">${TXT.uq[o.u][1]}</li>` : ''}</ul></div>`
+      : '';
+  };
+  // k: qué objeto se enseña. Si no es el fijado, solo se mira: sin taller ni botones
+  function detail(k = sel) {
+    const i = get(k),
+      peek = k !== sel;
     if (!i)
       return `<div class="detail"><p class="hint" style="margin:0">${TXT.gearHint}</p></div>`;
-    const bag = sel[0] === 'b',
+    const bag = k[0] === 'b',
       c = i.cc,
       own = !bag
         ? `<div class="cmp"><div>${TXT.carries[0](TXT.num(i.ad * 100, 1))}</div><div>${TXT.carries[1](TXT.num(i.ae * 100, 1))}</div></div>`
@@ -69,7 +79,29 @@ const UI = (() => {
           .join(
             '',
           )}<button class="b" data-craft="4" ${D.tears ? '' : 'disabled'} style="color:var(--r5)">${TXT.corrupt[0]}<small>${TXT.corrupt[1]}</small></button></div>`;
-    return `<div class="detail s" style="--c:${RC[i.rar]}"><button class="cl" data-act="none" aria-label="${TXT.closeDetail}">${TXT.ico('x')}</button><div class="big-it">${ART.img(ART.itemKey(i))}</div><h3>${TXT.item(i)}</h3><div class="t">${TXT.slots[i.slot]} · ${TXT.rarity[i.rar]} · ${TXT.fromFloor(i.il)}</div>${own}<ul>${i.slot < 5 ? `<li>${TXT.baseVal(TXT.num(i.val, i.val < 10 ? 1 : 0), i.slot)}</li>` : ''}${i.slot === 0 ? `<li>${TXT.implicit[i.base]}</li>` : ''}${i.slot > 4 && i.base === 1 ? `<li>${TXT.implicitRes}</li>` : ''}${i.mods.map((m, k) => roll(m, k, i)).join('')}${i.u >= 0 ? `<li class="fx">${TXT.uq[i.u][1]}</li>` : ''}</ul>${i.u >= 0 ? `<p class="lore">${TXT.uqLore[i.u]}</p>` : ''}<div class="acts">${bag ? `<button class="b p" data-act="equip">${TXT.equip}</button><button class="b" data-act="melt">${TXT.melt(TXT.num(i.v))}</button>` : `<button class="b" data-act="unequip" ${D.bag.length >= 30 ? 'disabled' : ''}>${TXT.unequip}</button>`}</div>${msg ? `<p class="good" style="margin:10px 0 0;font-weight:700">${msg}</p>` : ''}${cr}</div>`;
+    return `<div class="detail s" style="--c:${RC[i.rar]}"><button class="cl" data-act="none" aria-label="${TXT.closeDetail}">${TXT.ico('x')}</button><div class="big-it">${ART.img(ART.itemKey(i))}</div><h3>${TXT.item(i)}</h3><div class="t">${TXT.slots[i.slot]} · ${TXT.rarity[i.rar]} · ${TXT.fromFloor(i.il)}</div>${own}<ul>${i.slot < 5 ? `<li>${TXT.baseVal(TXT.num(i.val, i.val < 10 ? 1 : 0), i.slot)}</li>` : ''}${i.slot === 0 ? `<li>${TXT.implicit[i.base]}</li>` : ''}${i.slot > 4 && i.base === 1 ? `<li>${TXT.implicitRes}</li>` : ''}${i.mods.map((m, k) => roll(m, k, peek ? null : i)).join('')}${i.u >= 0 ? `<li class="fx">${TXT.uq[i.u][1]}</li>` : ''}</ul>${i.u >= 0 ? `<p class="lore">${TXT.uqLore[i.u]}</p>` : ''}${bag ? worn(i) : ''}${peek ? `<p class="hint" style="margin:10px 0 0">${TXT.pinHint}</p></div>` : `<div class="acts">${bag ? `<button class="b p" data-act="equip">${TXT.equip}</button><button class="b" data-act="melt">${TXT.melt(TXT.num(i.v))}</button>` : `<button class="b" data-act="unequip" ${D.bag.length >= 30 ? 'disabled' : ''}>${TXT.unequip}</button>`}</div>${msg ? `<p class="good" style="margin:10px 0 0;font-weight:700">${msg}</p>` : ''}${cr}</div>`}`;
+  }
+  // poner o quitar de un gesto: clic derecho, doble clic, dos toques o arrastrar
+  function swap(k, second) {
+    const i = get(k),
+      n = +k.slice(1);
+    if (!i) return;
+    msg = '';
+    sel = null;
+    if (k[0] === 'e') {
+      if (D.bag.length >= 30) {
+        hooks.toast(TXT.bagFull);
+        return draw();
+      }
+      call('unequip', n);
+      pop = 'b' + (D.bag.length - 1);
+    } else {
+      call('equip', n, second ?? (i.to === 7 ? 1 : 0));
+      pop = 'e' + D.equip.findIndex((q) => q && q.id === i.id);
+    }
+    SND.play(27, 0.9);
+    draw();
+    pop = null;
   }
   const cash = () =>
     `<div class="cash"><div style="color:var(--r3)">${TXT.num(D.embers)} <span>${TXT.embers}</span></div><div style="color:var(--r5)">${D.tears} <span>${TXT.tears(D.tears)}</span></div></div>`;
@@ -88,7 +120,7 @@ const UI = (() => {
     ]
       .map((x, i) => `<div><b>${TXT.num(x[0])}${x[1] || ''}</b>${TXT.nums[i]}</div>`)
       .join('')}</div>`;
-    return `<div class="body"><div class="wrap gear ${get(sel) ? 's' : ''}"><div>${cash()}<div class="doll">${D.equip.map((e, i) => it(e, 'e' + i, sel === 'e' + i)).join('')}</div><h2 style="margin:18px 0 8px">${TXT.bag}</h2><div class="bag">${b.join('')}</div><div class="acts" style="margin:12px 0 0"><button class="b" data-act="m1" ${D.bag.some((i) => i.rar < 2) ? '' : 'disabled'}>${TXT.meltLow}</button><button class="b" data-act="m2" ${D.bag.some((i) => i.rar === 2 && i.dd + i.de <= 0) ? '' : 'disabled'}>${TXT.meltRare}</button></div></div><div>${detail()}${nums}</div></div></div>`;
+    return `<div class="body"><div class="wrap gear ${get(sel) ? 's' : ''}"><div>${cash()}<div class="doll">${D.equip.map((e, i) => it(e, 'e' + i, sel === 'e' + i)).join('')}</div><h2 style="margin:18px 0 2px">${TXT.bag} <small class="cnt">${D.bag.length}/30</small></h2><p class="hint how">${document.body.classList.contains('touch') ? TXT.howTouch : TXT.howMouse}</p><div class="bag">${b.join('')}</div><div class="acts" style="margin:12px 0 0"><button class="b" data-act="m1" ${D.bag.some((i) => i.rar < 2) ? '' : 'disabled'}>${TXT.meltLow}</button><button class="b" data-act="m2" ${D.bag.some((i) => i.rar === 2 && i.dd + i.de <= 0) ? '' : 'disabled'}>${TXT.meltRare}</button></div></div><div><div id="gd">${detail()}</div>${nums}</div></div></div>`;
   }
   function gems() {
     if (pick) {
@@ -160,12 +192,13 @@ const UI = (() => {
     return `<div class="body"><div class="wrap" style="max-width:620px"><div class="row"><span>${TXT.oLang}</span><select id="lng">${Object.keys(LANG)
       .map((k) => `<option value="${k}" ${TXT.lang === k ? 'selected' : ''}>${LANG[k].name}</option>`)
       .join('')}</select></div>${sw('auto', ...TXT.oAuto)}<div class="row"><span>${TXT.oFilter[0]}<small>${TXT.oFilter[1]}</small></span><select id="fil">${TXT.filters.map((t, i) => `<option value="${i}" ${D.filter === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>${vol('mus', TXT.oMusic)}${vol('sfx', TXT.oSfx)}${sw('bars', ...TXT.oBars)}${sw('shake', TXT.oShake)}<div class="row"><span>${TXT.oBri[0]}<small>${TXT.oBri[1]}</small></span><select id="bri">${TXT.bris.map((t, i) => `<option value="${i}" ${o.bri === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div><div class="row"><span>${TXT.oQua[0]}<small>${TXT.oQua[1]}</small></span><select id="qua">${TXT.quas.map((t, i) => `<option value="${i}" ${o.q === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-      <div class="row"><span>${TXT.oTravel[0]}<small>${TXT.oTravel[1](D.best)}</small></span><span style="display:flex;gap:8px"><input id="dep" type="number" inputmode="numeric" min="1" max="${D.best}" value="${D.depth}" aria-label="${TXT.aFloor}"><button class="b" data-act="go">${TXT.go}</button></span></div><div class="row"><span>${TXT.oReset[0]}<small>${TXT.oReset[1](D.nodes)}</small></span><button class="b" data-act="reset" ${D.nodes && D.embers >= D.nodes * 5 ? '' : 'disabled'}>${TXT.num(D.nodes * 5)} ${TXT.embers}</button></div>
+      ${hooks.daily() ? '' : `<div class="row"><span>${TXT.oTravel[0]}<small>${TXT.oTravel[1](D.best)}</small></span><span style="display:flex;gap:8px"><input id="dep" type="number" inputmode="numeric" min="1" max="${D.best}" value="${D.depth}" aria-label="${TXT.aFloor}"><button class="b" data-act="go">${TXT.go}</button></span></div>`}<div class="row"><span>${TXT.oReset[0]}<small>${TXT.oReset[1](D.nodes)}</small></span><button class="b" data-act="reset" ${D.nodes && D.embers >= D.nodes * 5 ? '' : 'disabled'}>${TXT.num(D.nodes * 5)} ${TXT.embers}</button></div>
       <div class="row" style="display:block"><span>${TXT.oSave[0]}<small>${TXT.oSave[1]}</small></span><textarea id="code" aria-label="${TXT.aSave}" spellcheck="false">${hooks.code()}</textarea><div class="acts"><button class="b" data-act="copy">${TXT.copy}</button><button class="b" data-act="load">${TXT.loadCode}</button></div></div>
       <div class="row"><span>${TXT.oQuit[0]}<small>${TXT.oQuit[1]}</small></span><button class="b" data-act="quit">${TXT.quit}</button></div>
       <p class="hint" style="margin-top:16px">${TXT.keysHint}</p></div></div>`;
   }
   function draw() {
+    over = null;
     const p = $('#panel'),
       sc = p.querySelector('.body')?.scrollTop || 0;
     D = hooks.data();
@@ -493,10 +526,82 @@ const UI = (() => {
     e.hidden = false;
     $('#hud').classList.add('off');
   }
+  // ── el inventario con el ratón: mirar al pasar, arrastrar para poner o quitar
+  let over = null,
+    drag = null,
+    tap = { k: null, t: 0 };
+  const cell = (e) => (tab === 'gear' && !$('#panel').hidden && e.target.closest ? e.target.closest('#panel [data-it]') : null);
+  // enciende las casillas donde encaja el objeto
+  const fits = (k) => {
+    const i = k && k[0] === 'b' && get(k);
+    document.querySelectorAll('.doll .it').forEach((q, n) => q.classList.toggle('can', !!i && (n === i.slot || (i.slot === 6 && n === 7))));
+  };
+  const look = (k) => {
+    if (k === over) return;
+    over = k;
+    fits(k);
+    const g = $('#gd');
+    if (g) g.innerHTML = detail(get(k) ? k : sel);
+  };
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse' || drag?.on) return;
+    const c = cell(e);
+    // al salir de una casilla se queda lo último que se miró, salvo que haya algo fijado
+    if (c) look(c.dataset.it);
+    else if (over && sel) look(null);
+    else fits(null);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    const c = cell(e);
+    if (e.pointerType !== 'mouse' || e.button || !c || !get(c.dataset.it)) return;
+    drag = { k: c.dataset.it, x: e.clientX, y: e.clientY, on: false, el: c };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 7) {
+      drag.on = true;
+      drag.g = drag.el.cloneNode(true);
+      drag.g.className = 'it ghost';
+      drag.g.removeAttribute('data-it');
+      drag.g.style.width = drag.g.style.height = drag.el.offsetWidth + 'px';
+      $('#panel').append(drag.g);
+      drag.el.classList.add('gone');
+      fits(drag.k);
+      if (drag.k[0] === 'e') $('.bag').classList.add('can');
+    }
+    if (drag.on) drag.g.style.transform = `translate(${e.clientX}px,${e.clientY}px) translate(-50%,-50%)`;
+  });
+  const drop = (e) => {
+    const d = drag;
+    drag = null;
+    if (!d?.on) return;
+    d.g.remove();
+    d.el.classList.remove('gone');
+    $('.bag')?.classList.remove('can');
+    fits(null);
+    // el clic que sigue a un arrastre no cuenta
+    const eat = (q) => q.stopPropagation();
+    addEventListener('click', eat, true);
+    setTimeout(() => removeEventListener('click', eat, true), 40);
+    tap.k = null;
+    if (e.type !== 'pointerup') return;
+    const t = document.elementFromPoint(e.clientX, e.clientY),
+      s = t?.closest('.doll [data-it]')?.dataset.it;
+    if (d.k[0] === 'b' && t?.closest('.doll')) swap(d.k, s === 'e7' ? 1 : s === 'e6' ? 0 : undefined);
+    else if (d.k[0] === 'e' && t?.closest('.bag')) swap(d.k);
+  };
+  document.addEventListener('pointerup', drop);
+  document.addEventListener('pointercancel', drop);
+  document.addEventListener('contextmenu', (e) => {
+    const c = cell(e);
+    if (c) swap(c.dataset.it);
+  });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !w) return;
     const d = b.dataset;
+    const off = e.target.closest('[data-off]');
+    if (off) return swap(off.dataset.off);
     if (b.closest('#panel')) {
       msg = '';
       const i = sel && +sel.slice(1);
@@ -508,9 +613,20 @@ const UI = (() => {
         return draw();
       }
       if (d.it) {
-        sel = d.it;
-        sub = -1;
-        return draw();
+        const now = performance.now(),
+          twice = tap.k === d.it && now - tap.t < 380;
+        tap = { k: twice ? null : d.it, t: now, w: tap.w };
+        clearTimeout(tap.w);
+        if (twice && get(d.it)) return swap(d.it);
+        const pin = () => {
+          sel = get(d.it) ? d.it : null;
+          sub = -1;
+          draw();
+        };
+        // en el móvil la ficha tapa la bolsa: espera al posible segundo toque para que no caiga sobre un botón
+        if (e.pointerType !== 'touch' || !get(d.it)) return pin();
+        tap.w = setTimeout(() => tab === 'gear' && !$('#panel').hidden && pin(), 300);
+        return;
       }
       if (d.pick) {
         const [s, k] = d.pick.split(',').map(Number);

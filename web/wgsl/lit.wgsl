@@ -19,6 +19,8 @@ fn shd(w: vec2f) -> f32 {
     + textureSampleLevel(tSh, lin, u - vec2f(-r * .4, r), 0.).r;
   return s / 6. * f;
 }
+// la misma con una sola lectura, para la bruma: el ruido ya la difumina
+fn sh1(w: vec2f) -> f32 { let d = length(w - G.hero.xz); return textureSampleLevel(tSh, lin, luv(w), 0.).r * ss(9.5, 4.5, d) * ss(.15, .7, d); }
 // la luz cae en escalones, como la pintaría alguien con pocos colores
 fn band(L: vec3f) -> vec3f {
   let l = lum(L); let q = max(floor(pow(l, .42) * 7. + .5 + by4() * .8), 0.);

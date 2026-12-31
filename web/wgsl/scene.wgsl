@@ -45,7 +45,7 @@ struct VFl { @builtin(position) pos: vec4f, @location(0) w: vec3f }
       let T = floor(G.t * 10.) / 10.; let pd = length(z - G.hero.xz);
       var rip = sin(pd * 15. - T * 9.) * exp(-pd * 1.7) * 1.4 + sin(w.z * 7. + T * 1.7 + vn(z * 3.) * 5.) * select(select(.8, .25, B == 1), .15, B == 4);
       for (var k = 0; k < i32(G.post.w); k++) { let v = G.ww[k]; let e = (length(z - v.xy) - v.z) / .35; rip += exp(-e * e) * v.w * 5.; } // las explosiones también rizan el agua
-      let R = textureLoad(tRx, clamp(vec2i(FC) + vec2i(i32(floor(rip + .5)), 0), vec2i(0), vec2i(G.res) - 1), 0).rgb;
+      let R = textureSampleLevel(tRx, lin, (FC + vec2f(floor(rip + .5), 0.)) / G.res, 0.).rgb;
       var tis = array<vec3f, 5>(vec3f(.62, .80, .84), vec3f(.72, .88, 1.), vec3f(1), vec3f(.66, .78, .42), vec3f(.90, .82, 1.)); let ti = tis[B];
       let dp = ss(th, th + .10, lv);
       if (B == 4) { c += R * .30; } else {
@@ -112,6 +112,8 @@ struct VWa { @builtin(position) pos: vec4f, @location(0) w: vec3f, @location(1) 
 struct VIn {
   @location(0) p: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) bt: vec2f, @location(4) pv: vec3f,
   @location(5) i0: vec4f, @location(6) i1: vec4f, @location(7) i2: vec4f, @location(8) i3: vec4f,
+  @location(9) i4: vec4f, // paso (0 quieto, 1 a la carrera), rumbo de las piernas, inclinación al girar y sacudida
+  @location(10) j: vec4f, // codo o rodilla; en el cuarto, altura de la cadera (parte entera) y peso (decimales)
 }
 struct VMe {
   @builtin(position) pos: vec4f, @location(0) w: vec3f, @location(1) n: vec3f, @location(2) c: vec4f, @location(3) lp: vec4f,
@@ -122,34 +124,47 @@ fn ry(q: vec3f, a: f32) -> vec3f { let s = sin(a); let k = cos(a); return vec3f(
 fn rz(q: vec3f, a: f32) -> vec3f { let s = sin(a); let k = cos(a); return vec3f(k * q.x - s * q.y, s * q.x + k * q.y, q.z); }
 //POSE
 fn body(v: VIn) -> VMe {
-  // ocho poses por ciclo y dieciséis rumbos, como si alguien lo hubiera dibujado
-  let ph = floor(v.i1.y / .7854 + .5) * .7854; let an = floor(v.i1.x / .3927 + .5) * .3927; let s = sin(ph);
+  let ph = v.i1.y; let an = v.i1.x; let g = v.i4.x; let t = G.t; let hy = v.i4.y; let fl = v.i4.w;
   var bone = i32(v.bt.x + .5); var em = v.c.a; if (bone >= 100) { bone -= 100; em *= G.warm; }
-  var q = v.p; var m = v.n; let P = pose(v.i1.z, v.i3.w, ph);
-  if (bone > 0) {
-    q -= v.pv; var a = 0.;
-    switch (bone) {
-      case 1: { a = s * .75 + P.legs.x; } case 2: { a = -s * .75 + P.legs.y; }
-      case 3: { a = -s * .55 + P.arms.x; } case 4: { a = s * .38 + P.arms.y; }
-      case 5: { a = sin(ph * .5) * .07 + P.head; } case 7: { a = P.jaw; } default: {}
-    }
-    if (bone == 6) {
-      let k = clamp(v.pv.y - v.p.y, 0., 2.);
-      q.z += (-.10 - abs(s) * .10 + sin(G.tq * 2.6 + v.p.y * 4. + v.p.x * 3.) * .07 + P.cloth) * k * select(.5, 1.6, v.pv.z < 0.); q.x += sin(G.tq * 2.1 + v.p.y * 3.) * .05 * k;
-    } else if (bone == 8) {
-      let g = ph * 1.4 + v.pv.x * 9. + v.pv.z * 5.; let sd = sign(v.pv.x); let lf = max(cos(g), 0.) * .30 + select(0., P.rear, v.pv.z > 0.);
-      q = rz(ry(q, sin(g) * .32), lf * sd); m = ry(m, sin(g) * .32);
-    } else if (bone == 9) { let g = G.tq * 1.1 + v.pv.y * 3.; q = ry(q, g); m = ry(m, g); q.y += sin(G.tq * 2. + v.pv.x * 5.) * .05; }
-    else if (bone == 10) { q *= sin(G.tq * 3. + v.pv.x * 4.) * .10 + 1.; }
-    else { q = rx(q, a); m = rx(m, a); if (bone == 3 || bone == 4) { let o = P.open * select(-1., 1., bone == 4); q = rz(q, o); m = rz(m, o); } }
-    q += v.pv;
+  let hip = floor(v.j.w) * .01; let jw = fract(v.j.w) / .98;
+  var q = v.p; var m = v.n; var P = pose(v.i1.z, v.i3.w, ph, g, t);
+  P.bend -= fl * .34; P.head -= fl * .4; P.arms += vec2f(.5, .35) * fl; P.knee += vec2f(.3) * abs(fl); // un golpe recibido echa el pecho atrás
+  let leg = bone == 1 || bone == 2; let arm = bone == 3 || bone == 4; let spine = select(jw, 1., arm); let r = bone == 2 || bone == 4;
+  if (leg) {
+    let th = select(P.thigh.x, P.thigh.y, r); let kn = select(P.knee.x, P.knee.y, r);
+    // el pie se mantiene casi plano al pisar y apunta al suelo cuando se levanta
+    let an0 = vec3f(v.j.x, v.j.y * .36, 0.); let ft = saturate(jw * 2. - 1.); let fa = (th - kn) * .72 + kn * .30; q = an0 + rx(q - an0, fa * ft); m = rx(m, fa * ft);
+    let kw = saturate(jw * 2.) * kn; q = v.j.xyz + rx(q - v.j.xyz, kw); m = rx(m, kw);
+    q = v.pv + rx(q - v.pv, -th); m = rx(m, -th); q = ry(q, hy); m = ry(m, hy);
+  } else if (arm) {
+    let el = select(P.elb.x, P.elb.y, r) * saturate(jw * 2.); q = v.j.xyz + rx(q - v.j.xyz, el); m = rx(m, el);
+    let a = select(P.arms.x, P.arms.y, r); let o = select(-P.open.x, P.open.y, r); q = rz(rx(q - v.pv, a), o) + v.pv; m = rz(rx(m, a), o);
+  } else if (bone == 5 || bone == 7) { let a = select(P.jaw, P.head, bone == 5); q = v.pv + rx(q - v.pv, a); m = rx(m, a); }
+  else if (bone == 6) { // capa: cuelga, se levanta con la carrera y la recorre una onda
+    let k = clamp(v.pv.y - q.y, 0., 2.); let wv = sin(t * (3. + 5. * g) - k * 4.5 + v.p.x * 3. + ph * .5); let a = (.03 + .36 * P.cloth + wv * (.04 + .08 * g)) * ss(.10, .75, k);
+    q = v.pv + rx(q - v.pv, a); m = rx(m, a); q.x += sin(t * 2.1 + v.p.y * 3.) * .03 * k;
+  } else if (bone == 8) {
+    let gt = ph * 1.4 + v.pv.x * 9. + v.pv.z * 5.; let sd = sign(v.pv.x); let lf = max(cos(gt), 0.) * .34 * ss(0., .2, g) + select(0., P.rear, v.pv.z > 0.); let sw = sin(gt) * .36 * ss(0., .2, g);
+    q = rz(ry(q - v.pv, sw), lf * sd) + v.pv; m = ry(m, sw);
+  } else if (bone == 9) { let a = t * 1.1 + v.pv.y * 3.; q = v.pv + ry(q - v.pv, a); m = ry(m, a); q.y += sin(t * 2. + v.pv.x * 5.) * .05; }
+  else if (bone == 10) { q = v.pv + (q - v.pv) * (sin(t * 3. + v.pv.x * 4.) * .05 + 1.); }
+  else if (bone == 11) { // falda: la empujan los muslos, arrastra al correr y no llega a pisarse
+    let k = saturate((v.pv.y - q.y) / v.pv.y); q = ry(q, hy * k); m = ry(m, hy * k);
+    let sd = saturate(q.x / (v.pv.y * .24) * .5 + .5); let th = mix(P.thigh.x, P.thigh.y, sd); let kn = mix(P.knee.x, P.knee.y, sd); let f = select(ss(.12, -.10, q.z), ss(-.12, .10, q.z), th > 0.);
+    let len = v.pv.y * k; q.z += sin(th) * len * mix(.16, .52, f) - sin(max(kn - th, 0.)) * len * .22 * ss(.1, -.1, q.z); q.y += (1. - cos(th)) * len * f * .5;
+    q.z -= .10 * P.cloth * k * k; q += vec3f(sin(t * 5. + v.p.y * 7. + v.p.z * 5.), 0., cos(t * 4.3 + v.p.x * 8.)) * .014 * k * (.4 + P.cloth); q.x *= 1. + .10 * k * P.cloth;
   }
-  if (bone != 1 && bone != 2) { // el tronco gira y se carga sobre los pies: el golpe sale de la cadera
-    q.y += abs(s) * .035; let k = saturate(q.y * 1.2);
-    q = ry(q, P.twist * k); m = ry(m, P.twist * k); q = rx(q, P.bend * k); m = rx(m, P.bend * k);
+  // el tronco se dobla y gira desde la cadera, y la cabeza mira al frente
+  if (!leg) {
+    let pv = vec3f(0., hip, 0.); q -= pv; let b = P.bend * spine; let tw = P.twist * spine; let sd = P.side * spine;
+    q = rz(rx(ry(q, tw), b), sd); m = rz(rx(ry(m, tw), b), sd); q += pv;
   }
+  // el cuerpo baja lo que doblen las piernas, para que un pie siempre toque el suelo
+  let ex = .5 * cos(P.thigh) + .5 * cos(P.thigh - P.knee); q.y -= hip * (1. - max(ex.x, ex.y)) * .85;
   q *= P.sq; q.y += P.lift;
-  q = rx(q, v.i3.z); m = rx(m, v.i3.z); if (v.i3.y > 0. && v.i3.z > 1.) { q.y += .12; }
+  if (P.sink > 0. || P.spin != 0.) { let ce = vec3f(0., max(hip * .85, .4), 0.); q = rx(q - ce, P.spin) + ce; m = rx(m, P.spin); q.y -= P.sink * hip * .25; }
+  q = rz(q, -v.i4.z); m = rz(m, -v.i4.z);
+  q = rx(q, v.i3.z); m = rx(m, v.i3.z); q.y += .13 * abs(sin(v.i3.z)) * step(.3, abs(v.i3.z));
   q = ry(q, an); m = ry(m, an);
   var o: VMe;
   o.w = q * v.i0.w + vec3f(floor(v.i0.x / G.px.x + .5) * G.px.x, v.i0.y, floor(v.i0.z / G.px.y + .5) * G.px.y);
@@ -162,17 +177,19 @@ fn body(v: VIn) -> VMe {
   if (i.w.y < -.03) { discard; } // lo que aún está bajo tierra no se refleja en el agua
   FC = i.pos.xy; let w = i.w; let lp = i.lp.xyz; let hgt = i.lp.w; let dz = i.fx.w; let vc = i.c.rgb; let em = i.c.a; let tint = i.tint.rgb; var nz = 0.;
   if (dz > 0.) { nz = fbm(lp.xy * 7. + lp.z * 5.); if (nz < dz * .95) { discard; } }
-  let N = normalize(i.n); let V = normalize(G.eye - w); let gr = fbm(lp.xy * 11. + lp.zx * 8.); var alb = mix(vc, vc * tint * 1.55, i.tw);
+  let N = normalize(i.n); let V = normalize(G.eye - w); let gq = lp.xy * 11. + lp.zx * 8.; let gr = vn(gq) * .62 + vn(gq * 2.03 + 17.1) * .32; var alb = mix(vc, vc * tint * 1.55, i.tw);
   let hard = i.tw < .5 && em < .05; let au = hard && vc.r > .34 && vc.r > vc.b * 2.; let fe = hard && vc.r > .26 && vc.r < .80 && abs(vc.r - vc.b) < .06;
+  let hero = ss(.6, .2, length(G.hero.xz - w.xz));
   // tonos planos: sombra fría, medio, luz cálida y brillo; nada de grano, que en píxel solo ensucia
-  alb = mix(vec3f(lum(alb)), alb, 1.08) * vec3f(1.03, .98, .92); alb *= .88 + select(.24 * step(.52, gr), 0., au);
-  var L = lm(w.xz); var ll = lum(L); L = mix(vec3f(ll), L, .62) * min(1., .58 / max(ll, .01)); ll = min(ll, .58); let D = ldir(w.xz, .75);
-  var key = normalize(vec3f(G.hero.x - w.x, 1.7, G.hero.z - w.z + .6)); let hero = ss(.6, .2, length(G.hero.xz - w.xz));
+  alb = mix(vec3f(lum(alb)), alb, mix(.80, 1.04, hero)) * vec3f(1.02, .98, .94) * mix(.78, 1., hero); alb *= .88 + select(.24 * step(.52, gr), 0., au);
+  // al héroe la luz lo tiñe menos: el violeta sigue violeta junto a una vela
+  var L = lm(w.xz); var ll = lum(L); L = mix(vec3f(ll), L, mix(.44, .34, hero)) * min(1., .58 / max(ll, .01)); ll = min(ll, .58); let D = ldir(w.xz, .75);
+  var key = normalize(vec3f(G.hero.x - w.x, 1.7, G.hero.z - w.z + .6));
   if (i.tw > .5 && hero > .5 && em < .05) { // brocado
     var bq = vec2f(atan2(lp.x, lp.z) * 1.9, lp.y * 5.2); bq.x += .5 * md(floor(bq.y), 2.); let z = abs(fract(bq) - .5); if (z.x + z.y < .24) { alb = alb * 1.55 + vec3f(.05, .03, 0); }
   }
   key = normalize(mix(key, vec3f(-.55, .75, .6), hero));
-  let df = mix(dot(N, D), dot(N, key), .55) * .62 + .38 + by4() * .05; var tn = select(select(select(1.24, .82, df < .76), .44, df < .52), .18, df < .30);
+  let df = mix(dot(N, D), dot(N, key), .55) * .62 + .38 + by4() * .02; var tn = select(select(select(1.24, .82, df < .76), .44, df < .52), .18, df < .30);
   // el oro y el acero no se sombrean: reflejan. Franja oscura en el horizonte y un golpe de luz encima
   let rf = dot(reflect(-V, N), normalize(vec3f(-.35, .85, .35)));
   if (au) { tn = select(select(select(.85, .42, rf > -.05), 1.35, rf > .35), 2.3, rf > .80); } else if (fe) { tn = select(select(select(.62, .34, rf > 0.), 1.05, rf > .40), 1.9, rf > .84); }

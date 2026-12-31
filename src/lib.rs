@@ -1,6 +1,7 @@
 //! SIMA: puente WASM. JavaScript solo dibuja lo que hay en estos búferes.
 #![allow(static_mut_refs)]
 mod data;
+mod gait;
 mod game;
 mod map;
 mod rng;
@@ -34,6 +35,16 @@ pub extern "C" fn in_ptr(n: usize) -> *mut u8 {
 pub extern "C" fn new_game(class: u32, seed: u32, bot: u32) {
     let mut n = Game::new(class as u8 % 3, seed as u64);
     n.bot = bot != 0;
+    unsafe {
+        G = Some(n);
+    }
+}
+/// Descenso del día: la misma mazmorra para todo el mundo. Se llama con la partida recién creada.
+#[no_mangle]
+pub extern "C" fn daily(class: u32, seed: u32) {
+    let mut n = Game::new(class as u8 % 3, seed as u64);
+    n.daily = true;
+    n.enter(1, 0, 0);
     unsafe {
         G = Some(n);
     }
@@ -177,6 +188,10 @@ pub extern "C" fn craft(bag: u32, i: usize, k: u32, p: usize) -> i32 {
 #[no_mangle]
 pub extern "C" fn lux_ptr() -> *mut f32 {
     g().luxb.as_mut_ptr()
+}
+#[no_mangle]
+pub extern "C" fn view(w: f32, h: f32) {
+    g().reframe(w, h);
 }
 #[no_mangle]
 pub extern "C" fn prologue() {
@@ -324,6 +339,13 @@ pub extern "C" fn wound(f: f32) {
         e.hp = e.max * f;
     }
 }
+/// Hace al héroe casi inmortal hasta el siguiente cálculo de atributos (solo pruebas).
+#[no_mangle]
+pub extern "C" fn mend() {
+    let g = g();
+    g.d.life = 1e6;
+    g.hp = 1e6;
+}
 /// Enciende velas del tenebrario (solo pruebas).
 #[no_mangle]
 pub extern "C" fn candles(n: f32) {
@@ -384,6 +406,88 @@ mod tests {
         let before = g.en[0].hp;
         g.strike(0, &h, 1., 1., 0.);
         assert!(before - g.en[0].hp > first * 1.25);
+    }
+    /// Una planta de la zona `d`, vacía y con la misma luz en todas partes.
+    fn lit(d: u32, light: f32) -> Game {
+        let mut g = Game::new(0, 7);
+        g.enter(d, 0, 0);
+        g.en.clear();
+        g.luxb.fill(light);
+        (g.luxb[0], g.luxb[1], g.luxb[2]) = (g.x - 16., g.y - 16., 32.);
+        g
+    }
+    #[test]
+    fn every_zone_has_its_own_law_of_light() {
+        let blow = |d: u32, light: f32| {
+            let mut g = lit(d, light);
+            let (x, y) = (g.x, g.y);
+            g.spawn(0, x + 2., y, 0, 0, false);
+            g.en[0].awake = true;
+            let h = Hit { d: [g.en[0].max * 0.1, 0., 0., 0.], ..Default::default() };
+            g.strike(0, &h, 1., 1., 0.);
+            (1. - g.en[0].hp / g.en[0].max, g.en[0].ignt > 0.)
+        };
+        // criptas: a la luz duele más. fragua: además prende. vacío: duele mucho más
+        assert!(blow(1, 1.).0 > blow(1, 0.2).0 * 1.2);
+        assert!(blow(11, 1.).1 && !blow(11, 0.2).1 && !blow(1, 1.).1);
+        assert!(blow(21, 1.).0 > blow(1, 1.).0 * 1.2);
+        // osario: quien muere a la luz se lleva a los de al lado
+        for (light, hurt) in [(1., true), (0.2, false)] {
+            let mut g = lit(6, light);
+            let (x, y) = (g.x, g.y);
+            g.spawn(0, x + 3., y, 0, 0, false);
+            g.spawn(0, x + 3.8, y, 0, 0, false);
+            let h = Hit { d: [g.en[0].max * 9., 0., 0., 0.], ..Default::default() };
+            g.strike(0, &h, 1., 1., 0.);
+            let id = g.en[1].id;
+            for _ in 0..20 {
+                g.step(1. / 60.);
+            }
+            assert_eq!(g.en.iter().find(|e| e.id == id).map_or(true, |e| e.hp < e.max), hurt);
+        }
+        // jardín: la penumbra cura, y solo allí
+        let heal = |d: u32| {
+            let mut g = lit(d, 0.02);
+            g.hp = g.d.life * 0.3;
+            let h = g.hp;
+            for _ in 0..180 {
+                g.step(1. / 60.);
+            }
+            (g.hp - h) / g.d.life
+        };
+        assert!(heal(16) > heal(1) + 0.05);
+    }
+    #[test]
+    fn the_daily_descent_is_the_same_for_everyone() {
+        let floors = |kills: u32| {
+            let mut g = Game::new(1, 20261231);
+            g.daily = true;
+            g.kills = kills;
+            g.enter(3, 0, 0);
+            (g.map.wall.to_vec(), g.en.iter().map(|e| (e.ty, e.x.to_bits())).collect::<Vec<_>>(), g.doors.iter().map(|d| (d.mods, d.reward)).collect::<Vec<_>>())
+        };
+        assert!(floors(0) == floors(57));
+    }
+    #[test]
+    fn every_boss_shows_its_own_blow_after_half_life() {
+        for d in [5, 10, 15, 20] {
+            let mut g = Game::new(0, 3);
+            g.enter(d, 0, 0);
+            let i = g.en.iter().position(|e| e.rar == 3).unwrap();
+            (g.x, g.y) = (g.en[i].x + 4., g.en[i].y);
+            let mut seen = 0;
+            for _ in 0..60 * 40 {
+                g.hp = g.d.life;
+                g.dead = false;
+                if let Some(e) = g.en.iter_mut().find(|e| e.rar == 3) {
+                    e.awake = true;
+                    e.hp = e.max * 0.4;
+                    seen += (e.pat == 8 && e.st == 1 && e.cnt > 0) as u32;
+                }
+                g.step(1. / 60.);
+            }
+            assert!(seen > 60, "jefe de la planta {d}: {seen}");
+        }
     }
     #[test]
     fn a_last_moment_dodge_lights_candles_only_once() {
@@ -511,7 +615,7 @@ mod tests {
         let hs: Vec<_> = (0..11)
             .map(|sk| {
                 std::thread::spawn(move || {
-                    for (d, reward) in [(7, 4), (17, 4), (10, 0), (20, 0)] {
+                    for (d, reward) in [(7, 4), (17, 4), (5, 0), (10, 0), (15, 0), (20, 0)] {
                         let mut g = Game::new((sk % 3) as u8, 31 + sk as u64);
                         g.enter(d, 0, reward);
                         g.bot = true;

@@ -3,13 +3,13 @@
 <h3 align="center">A bottomless baroque action RPG that fits in a browser tab.</h3>
 
 <p align="center">
-  A 385 KB Rust core with <b>zero dependencies</b>. A custom <b>WebGPU</b> renderer.<br>
+  A 400 KB Rust core with <b>zero dependencies</b>. A custom <b>WebGPU</b> renderer.<br>
   No engine, no image files, no 3D models, no audio files. Everything you see and hear is computed.
 </p>
 
 <p align="center"><a href="https://christianivanov.github.io/sima/"><b>▶ Play it now</b></a> &nbsp;·&nbsp; free, desktop and mobile &nbsp;·&nbsp; English and Spanish</p>
 
-<p align="center"><img src="docs/sima.webp" alt="The king rises, a frozen vigil, the forge on fire, and the king bursting into light" width="100%"></p>
+<p align="center"><img src="docs/sima.webp" alt="The sorceress crosses a crypt, the king climbs out of his grave, rows of blasts march across the arena with one gap, a fight in the forge, a frozen vigil, and the king bursting into light" width="100%"></p>
 
 <p align="center"><i>Sima</i> is Spanish for a chasm with no bottom. Nobody dug this one.<br>It sank, little by little, under whoever prayed the hardest.</p>
 
@@ -26,6 +26,16 @@ Most games light the scene once the rules are done. In Sima the light **is** one
 | **In the open light** | An enemy there is exposed and takes 25% more damage |
 | **In the half-dark** | They barely notice you, and your first strike is an ambush for 2.5 times the damage |
 | **In no light at all** | You blew out your own candles, and what you killed gets up to fight for you |
+
+And every zone bends the rule its own way:
+
+| Zone | Its law of light |
+|---|---|
+| **Sunken Crypts** | The plain rule. Learn it here |
+| **Frozen Ossuary** | Whoever dies in the open light bursts into ice and takes the neighbours along |
+| **The Forge** | Strike anything standing in the open light and it catches fire |
+| **Rotten Garden** | The dark heals you, as long as you do not fight |
+| **The Void** | Light and ambush hit far harder. In the open light, so do they |
 
 There are no trigger volumes and no hand-placed zones. Throw a fireball into a corner and whoever is hiding there really is lit. When a brazier dies in the middle of a vigil, the dark it leaves behind is real cover.
 
@@ -51,11 +61,13 @@ It comes from *Tenebrae*, the Holy Week service where candles are put out one at
 |:-:|:-:|
 | ![Sunken Crypts](docs/crypts.jpg)<br>**Sunken Crypts** · ochre, porphyry and still water | ![Frozen Ossuary](docs/ossuary.jpg)<br>**Frozen Ossuary** · trompe-l'œil marble cubes |
 | ![The Forge](docs/forge.jpg)<br>**The Forge** · riveted iron and embers | ![Rotten Garden](docs/garden.jpg)<br>**Rotten Garden** · roots that ate the chapel |
-| ![The Void](docs/void.jpg)<br>**The Void** · gold inlay on black stone | ![A boss wave with one safe lane](docs/eclipse.jpg)<br>**Bosses** · waves with a single safe lane |
+| ![The Void](docs/void.jpg)<br>**The Void** · gold inlay on black stone | ![The Smith's anvil, half the floor about to burn](docs/eclipse.jpg)<br>**Bosses** · the Smith uses the room as an anvil |
 
 - **They make an entrance.** Bosses climb out of the ground, name themselves and roar. At half life they crack the arena open, and when they die the light they swallowed comes out. Every scene is staged by the simulation itself, and any key skips it.
+- **After half life, each boss dances differently.** The King marches rows of graves across the room with one winding gap. The Mother closes a fence around you and leaves one gate. The Smith blows up the floor like a chessboard, one colour and then the other. The One Who Watches sweeps the room like a lighthouse.
 - **The vigil.** Some doors lead to ninety seconds in a round room with six braziers going out one by one. The horde grows with how fast you clear it, and every few seconds you choose one of three graces: a crown of embers, open sky, a frozen tide.
 - **Doors, not difficulty.** After each floor you pick one of three. The worse the modifiers, the better the loot.
+- **The daily descent.** One dungeon and one class for everybody, new each day, and one life per try. When you fall, a button copies your result. It never touches your saved game.
 - **Endless means endless.** Growth is exponential until floor 400 and linear after it. A test plays floor 1,000,001 on every push.
 
 <p align="center"><img src="docs/vigil.jpg" alt="A vigil in the Frozen Ossuary, with the horde closing in" width="100%"></p>
@@ -64,17 +76,17 @@ It comes from *Tenebrae*, the Holy Week service where candles are put out one at
 
 <p align="center"><img src="docs/frame.png" alt="Eight real buffers of one frame: emitters, radiance cascades, light map, light as a rule, normals, reflection, lit scene and glow, and the finished frame" width="100%"></p>
 
-Nothing here is a mock-up: press <kbd>F2</kbd> in game to walk through these buffers live. Times are GPU milliseconds on the integrated graphics of a 2017 laptop.
+Nothing here is a mock-up: press <kbd>F2</kbd> in game to walk through these buffers live. Times are GPU milliseconds on the integrated graphics of a 2017 laptop, filling a 1440×900 Retina screen.
 
-| Pass | GPU time | What it buys |
+| Pass | A horde on floor 23 | What it buys |
 |---|--:|---|
-| Emitters, cascades, light map | 1.1 ms | Global illumination for any number of lights |
-| Projected shadows | 0.6 ms | The horde's own silhouettes, thrown by your torch |
-| Reflection | 1.9 ms | Flooded floors, and nothing at all in dry zones |
-| Scene | 4.0 ms | Every creature, wall and tile, with normals for the ink |
-| Fog and particles | 3.1 ms | Air that takes light, and 12,288 sparks |
+| Emitters, cascades, light map | 1.0 ms | Global illumination for any number of lights |
+| Projected shadows | 1.1 ms | The horde's own silhouettes, thrown by your torch |
+| Reflection | 2.1 ms | Flooded floors, and nothing at all in dry zones |
+| Scene | 5.2 ms | Every creature, wall and tile, with normals for the ink |
+| Fog and particles | 2.5 ms | Air that takes light, and 12,288 sparks |
 | Glow and particle physics | 0.2 ms | |
-| **Whole frame** | **10.9 ms** | **60 fps with the vertical sync on** |
+| **Whole frame** | **12.1 ms** | **It has to fit in 16.7 for 60 fps** |
 
 ### Light: radiance cascades in flatland
 
@@ -120,7 +132,7 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 1. **Fat-pixel camera.** The view snaps to the pixel grid, and the sub-pixel remainder is given back by sliding the canvas. Scrolling is smooth and pixels never crawl.
 2. **One texel, one pixel.** Floor and wall tiles are baked in a shader at the exact density of the current screen.
 3. **Light in steps.** Seven levels, with Bayer dithering anchored to the *world* rather than the screen.
-4. **Few poses.** Eight per cycle and sixteen headings, the way someone would draw them by hand.
+4. **Feet that stay put.** The step cycle advances with the distance really covered, never with a clock, so nobody skates. Legs follow the heading while the chest follows the aim, and the body leans into turns.
 5. **Ink.** Outlines and lit edges come from a normal and ID buffer.
 6. **One palette.** Every pixel is matched to 84 fixed colours through an OKLab lookup table.
 
@@ -136,7 +148,7 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 
 - **Every element bends the screen differently.** Each blast sends a wave that displaces the finished frame. Physical ripples like water, fire has a ragged front, frost expands as a hexagon and lightning is a jagged ring that changes 24 times a second.
 - **A real melee chain.** Two crossing slashes, then a wider and heavier third. Each arc is drawn in the direction the arm actually moves.
-- **Weight in the pose.** Attacks have a wind-up, a strike and a recovery, for you and for them, so a blow can be read before it lands.
+- **Weight in the pose.** Capes lag behind, skirts are pushed by the thighs, a hit jolts the chest and the dead fall the way they were struck. Attacks have a wind-up, a strike and a recovery, for you and for them, so a blow can be read before it lands.
 - **Stagger.** Heavy damage fills a bar under elites and bosses. Break it and they drop their guard, stop attacking and take 30% more.
 - **Perfect dodge.** Roll through a blow at the last moment to light candles, win back mana and roll again sooner.
 - **Nothing you press is lost.** Inputs are remembered for 200 ms, and a dodge cancels the recovery of any attack.
@@ -156,7 +168,7 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 - **Rust simulates, WebGPU draws.** The core is compiled with SIMD and streams in while the page loads. It writes instances, lights and effects into flat buffers in linear memory, and they are uploaded as they are. Nothing is serialised per frame.
 - **The passive tree is not stored anywhere.** Every node is a hash of its coordinates, and each one hangs from a neighbour closer to the centre. It never ends and is always connected.
 - **One flow field for the whole horde.** A single breadth-first search from the player, instead of a path per enemy.
-- **Bones live in the vertex shader.** Every vertex carries its bone and pivot, so a crowd costs one instanced draw per species.
+- **Skeletons live in the vertex shader.** Hips, knees, elbows, spine, capes and skirts are solved per vertex from four numbers per creature. No animation files, and a crowd still costs one instanced draw per species.
 - **A frame budget that knows what to drop.** Reflections go first, then light refresh rate, then projected shadows, and only then resolution.
 
 ### The hard parts
@@ -164,6 +176,7 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 | Problem | Answer |
 |---|---|
 | Reading the GPU back stalls the frame | Nobody waits. The copy is mapped when it is ready, the rules stay neutral until it arrives, and a reading from the previous floor is thrown away |
+| A crowd is mostly vertices, not pixels | Only what fits on screen is sent, solid things are drawn before the floor they hide, and reflections are drawn at half size because water bends them anyway |
 | A smooth camera makes pixel art crawl | The world only moves in whole pixels, and the canvas slides by the fraction that is left |
 | Light probes swim when the view moves | The light map travels in whole probe steps, never in between |
 | Endless floors overflow their own numbers | Growth turns linear at floor 400, and a test walks floor 1,000,001 |
@@ -175,6 +188,7 @@ Characters are procedural meshes, but nothing on screen is allowed to look like 
 |:-:|:-:|
 | ![The crafting bench on one affix](docs/item.jpg) | ![The infinite passive tree](docs/altarpiece.jpg) |
 
+- **Gear without menus.** Point at a piece to see it next to what you wear. Right click, double click or drag to put it on or take it off. On a phone, two taps.
 - **11 skills and 18 supports.** Chain, fork, return, echo, detonate, multiply. Each support shows its real multiplier on your damage, including when it costs you some.
 - **31 affixes and 13 uniques.** Every roll shows its possible range, and every piece tells you what share of your damage it carries.
 - **Luck decides what you find, not what you finish.** In an endless game, crafting needs a ceiling you can actually reach:
@@ -208,7 +222,7 @@ python3 -m http.server -d web 8000
 Then open http://localhost:8000 in a browser with WebGPU: current Chrome or Edge, on Android too, or Safari 26 and later. `web/` is fully static, and the included workflow deploys it to GitHub Pages on every push to `main`.
 
 ```sh
-cargo test                  # maps, tree, stagger, dodge, crafting, vigil, old saves, floor 1,000,001
+cargo test --release        # maps, tree, combat, zone laws, bosses, crafting, vigil, daily, old saves, floor 1,000,001
 node tools/lang.mjs         # both languages have every string
 node tools/bot.mjs all 25   # a bot plays all three classes and reports deaths and timings
 ```
@@ -216,6 +230,7 @@ node tools/bot.mjs all 25   # a bot plays all three classes and reports deaths a
 | Path | What lives there |
 |---|---|
 | `src/game.rs` | simulation, AI, combat, saves, render buffers |
+| `src/gait.rs` | footsteps: how far, which way and how much to lean |
 | `src/map.rs` | floor generation, flow field, line of sight |
 | `src/data.rs` | skills, supports, affixes, items, passive tree |
 | `src/rites.rs` | cinematics, the vigil, light as a rule, the crafting bench |

@@ -51,8 +51,8 @@ fn aces(x: vec3f) -> vec3f { return saturate((x * (2.51 * x + .03)) / (x * (2.43
   c = mix(c, vec3f(l * .62, l * .78, l * 1.15) + vec3f(.004, .008, .022), G.dark * .62 * ss(.8, .45, l));
   let dc = i.v - .5; let r = dot(dc, dc); c *= 1. - ss(.10, .55, r) * mix(.78, .95, G.dark); c = mix(c, vec3f(.42, .0, .02) * (.35 + l), ss(.06, .42, r) * (G.post.x * .7 + G.post.y * (.32 + .14 * sin(G.t * 5.))));
   c *= G.fade;
-  // paleta fija con tramado ordenado
-  c = saturate(c + by4() * mix(.022, .050, ss(.02, .3, l))); let k = vec3i(c * 31. + .5); return vec4f(textureLoad(tLut, vec2i(k.b * 32 + k.r, k.g), 0).rgb, 1);
+  // paleta fija con tramado ordenado; en las figuras casi nada, para que se lean en manchas limpias
+  c = saturate(c + by4() * mix(.022, .050, ss(.02, .3, l)) * select(1., .35, me)); let k = vec3i(c * 31. + .5); return vec4f(textureLoad(tLut, vec2i(k.b * 32 + k.r, k.g), 0).rgb, 1);
 }
 @fragment fn dbg(i: VUv) -> @location(0) vec4f {
   // los mapas de luz son cuadrados y cubren el suelo; el resto ya tiene la forma de la pantalla

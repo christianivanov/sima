@@ -34,9 +34,11 @@ const TXT = (() => {
   };
   let lang = LANG[load()] ? load() : 'en';
   const L = () => LANG[lang];
+  // crear un formateador cuesta mil veces más que usarlo: uno por idioma y número de decimales
+  const fmts = {};
   const num = (v, d = 0) => {
     const a = Math.abs(v),
-      f = (x, m) => x.toLocaleString(L().locale, { maximumFractionDigits: m });
+      f = (x, m) => (fmts[lang + m] ??= new Intl.NumberFormat(L().locale, { maximumFractionDigits: m })).format(x);
     if (a >= 1e6) return f(v / 1e6, 2) + ' M';
     if (a >= 1e4) return f(v / 1e3, 1) + ' k';
     return f(v, d);

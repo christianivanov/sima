@@ -57,8 +57,9 @@ fn lit(z: vec2f) -> vec3f { return band(lm(z) * (1. - .86 * shd(z))); }
       let e = ss(.02, .16, sqrt(d2) - sqrt(d1)); let m = ss(1., .82, r + vn(z * 5.) * .22); c = C.rgb * (.05 + .34 * (1. - e) + ring(r, .85, .1) * .5) * m * C.a * (.18 + lum(lm(z)) * .75); al = m * C.a * .55;
     }
     case 6: { // grieta
-      let n = fbm(vec2f(u.x * 3., w.x + w.z)); let l = abs(u.y + (n - .5) * .8); let m = max(ss(.16 * (1. - abs(u.x)) + .001, 0., l) * step(abs(u.x), 1.), ss(.10, 0., abs(u.y * .8 + u.x * .5 + (n - .5) * .9)) * ss(1., .5, r));
-      c = (C.rgb * .6 + vec3f(1., .35, .1)) * m * C.a * C.a * .42; al = m * min(C.a * 2., 1.) * .95;
+      let n = fbm(vec2f(u.x * 3., w.x + w.z)) - .5; let e = 1. - abs(u.x);
+      let m = max(ss(.055 * e + .001, 0., abs(u.y + n * .8)) * step(0., e), ss(.035, 0., abs(u.y * .8 + u.x * .5 + n * .9)) * ss(.9, .4, r));
+      let hot = step(C.b, C.r); c = (C.rgb * mix(1., .6, hot) + vec3f(1., .35, .1) * hot) * m * C.a * C.a * .55; al = m * min(C.a * 2., 1.) * .95;
     }
     case 7: { let s = fbm(vec2f(a * 1.6 + r * 5. - G.t * 1.1, r * 3. - G.t * .5)); let m = ss(1., .3, r); c = C.rgb * (m * s * .55 + ring(r, .93, .03) * .9 + ring(r, .78, .015) * step(.3, fract(a * 3.82 + G.t * .2))); al = m * .25; }
     case 8: { let n = fbm(z * 3. + vec2f(0, G.t * 2.)); c = C.rgb * ss(1., .2, r + (1. - n) * .6) * (1. + n) * 1.3; }
@@ -95,8 +96,13 @@ fn lit(z: vec2f) -> vec3f { return band(lm(z) * (1. - .86 * shd(z))); }
       c *= 1. - step(abs(vn(z * 1.7 + C.r * 9.) - .5), .022) * .7; al = step(fbm(z * 1.3 + C.r * 7.), .66); c *= .7 + .5 * bnd(vn(z * 11.), 2.); let L = lit(z);
       let sp = pow(max(dot(vec3f(0, 1, 0), normalize(ldir(z, .62) + normalize(G.eye - w))), 0.), 30.); c = (c * .75 * (L + G.amb * 1.8) + L * bnd(sp, 4.) * .12) * al;
     }
-    case 18: { // el suelo se abre: grietas radiales al rojo que laten
-      let n = fbm(vec2f(a * 2.2, 3.) + r * 1.5); let cr = ss(.07, .0, abs(fract(a * 1.75 + (n - .5) * 1.3) - .5) * (1.2 - r)) * ss(1., .75, r + n * .25); let q = ss(t + .05, t - .05, r); c = C.rgb * cr * q * (1.4 + .5 * sin(G.t * 6. - r * 9.)) * C.a; al = cr * q * C.a;
+    case 18: { // el suelo se abre: once grietas radiales al rojo que laten, cada una con su quiebro, y otras tantas ramas finas
+      let q = ss(t + .05, t - .05, r); var cr = 0.;
+      for (var b = 0; b < 2; b++) {
+        let p = (a / TAU + .5) * 11. + f32(b) * .37; let id = floor(p) + f32(b) * 31.; let f = fract(p) - .5 + (fbm(vec2f(r * 7., id * 7.3)) - .5) * (.75 + .5 * f32(b));
+        let far = .55 + .5 * h21(vec2f(id, 3.)); cr = max(cr, ss(.021 * (1.1 - r) / (1. + f32(b)) + .003, .0, abs(f) * r) * ss(far, far - .3, r) * ss(select(.02, .2, b == 1), select(.13, .4, b == 1), r));
+      }
+      c = C.rgb * cr * q * (.62 + .28 * sin(G.t * 6. - r * 9.)) * C.a; al = cr * q * C.a;
     }
     default: {}
   }
@@ -178,7 +184,9 @@ override STEPS: i32 = 8;
     let p = G.eye + rd * (t0 + (f32(k) + j) * st); let hy = ss(1.9, .1, p.y);
     var d = ss(.50, .86, vn(p.xz * .48 + wd + p.y * .5) * .62 + vn(p.xz * 1.35 - wd * 1.6 + p.y * 1.1) * .38);
     for (var q = 0; q < i32(G.post.w); q++) { let v = G.ww[q]; let e = (length(p.xz - v.xy) - v.z) / .8; d = max(0., d - exp(-e * e) * v.w * 1.5 - ss(v.z, v.z * .4, length(p.xz - v.xy)) * v.w * .8); } // el estallido abre la niebla
-    let hd = length(p.xz - G.hero.xz); let L = lm(p.xz) * (1. - .8 * shd(p.xz) * ss(1.9, .3, p.y)); let de = d * hy * (.55 + .45 * ss(.2, 1.2, hd)) * st;
+    let hd = length(p.xz - G.hero.xz); let de = d * hy * (.55 + .45 * ss(.2, 1.2, hd)) * st;
+    if (de < .0005) { continue; } // donde no hay bruma no se lee la luz
+    let L = lm(p.xz) * (1. - .8 * sh1(p.xz) * ss(1.9, .3, p.y));
     let sh = .5 + .5 * step(.46, vn(vec2f((p.x * .62 + p.z * .36 + p.y * .75) + G.t * .02, 7.))); // haces inclinados
     c += T * de * (G.fog * (L * .50 * sh + .003)); T *= exp(-de * .10);
   }

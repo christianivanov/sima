@@ -11,6 +11,8 @@ pub struct Cine {
     x: f32,
     y: f32,
     beat: u32,
+    /// Camino del umbral al héroe, para que la cámara no cruce muros.
+    path: Vec<(f32, f32)>,
 }
 /// La vigilia: noventa segundos en una sala redonda mientras se apagan los seis braseros.
 #[derive(Default)]
@@ -55,7 +57,20 @@ impl Game {
     pub fn prologue(&mut self) {
         let e = self.map.exit;
         self.play(4, 9., e.0, e.1);
-        self.cam = e;
+        self.map.bfs(self.x as i32, self.y as i32);
+        let mut p = ix(e.0 as i32, e.1 as i32);
+        let mut path = vec![];
+        while self.map.flow[p] != u16::MAX && path.len() < 4096 {
+            let (x, y) = ((p % N) as f32 + 0.5, (p / N) as f32 + 0.5);
+            let l = self.lean_at(x, y);
+            path.push((x + l.0 * 0.8, y + l.1 * 0.8));
+            if self.map.flow[p] == 0 {
+                break;
+            }
+            p = [p - 1, p + 1, p - N, p + N].into_iter().min_by_key(|&n| self.map.flow[n]).unwrap_or(p);
+        }
+        self.cam = path.first().copied().unwrap_or(e);
+        self.cine.path = path;
     }
     /// Avanza la escena. Devuelve si esta vuelta era suya.
     pub fn cine_step(&mut self, dt: f32) -> bool {
@@ -77,7 +92,9 @@ impl Game {
                 // la cámara recorre la planta desde el umbral hasta el héroe
                 let f = (t / dur).clamp(0., 1.);
                 let f = f * f * (3. - 2. * f);
-                self.cam = (x + (self.x - x) * f, y + (self.y - y) * f);
+                let p = &self.cine.path;
+                let q = p.get((f * p.len().saturating_sub(1) as f32) as usize).copied().unwrap_or((self.x, self.y));
+                self.cam = (near(self.cam.0, q.0, 2.6), near(self.cam.1, q.1, 2.6));
             }
             _ => self.cam = (near(self.cam.0, x, 3.2), near(self.cam.1, y - 0.6, 3.2)),
         }
@@ -210,6 +227,14 @@ impl Game {
         let goal = if hid && calm { 1. } else { 0. };
         let v = if goal > self.veil { 1.6 } else { 5. };
         self.veil += (goal - self.veil).clamp(-v * dt, v * dt);
+        // en el jardín la penumbra cura: lo que crece a oscuras también te crece a ti
+        if self.map.biome == GARDEN && self.veil > 0.5 && !self.dead && self.hp < self.d.life {
+            self.hp = (self.hp + self.d.life * 0.04 * dt).min(self.d.life);
+            if self.r.p(dt * 7.) {
+                let (x, y) = (self.x + self.r.r(-0.5, 0.5), self.y + self.r.r(-0.5, 0.5));
+                self.burst(x, y, 0.2, 1, [0.35, 0.8, 0.22], 0.7, 1, 0.05, 1.2);
+            }
+        }
     }
 
     // ── la vigilia

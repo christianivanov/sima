@@ -315,7 +315,7 @@ body.touch #streak {
 #toast div {
   animation:
     tin 0.25s ease-out,
-    tout 0.5s 2.3s forwards;
+    tout 0.5s var(--ms, 2.3s) forwards;
   text-shadow:
     0 0 12px #000,
     0 2px 4px #000;
@@ -1191,7 +1191,7 @@ textarea {
     transition: none !important;
   }
   #toast div {
-    animation: tout 0.1s 2.5s forwards !important;
+    animation: tout 0.1s var(--ms, 2.5s) forwards !important;
   }
 }
 @media (max-width: 799px) {
@@ -2271,4 +2271,135 @@ body:not(.touch) #nav button:focus-visible::before {
 }
 .detail li.rl > .bench {
   grid-row: 3;
+}
+
+/* ── poner y quitar de un gesto ─────────────────── */
+.it .off {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  display: none;
+  place-items: center;
+  background: #160b05e6;
+  color: #e8d5aa;
+  font: 700 20px/1 'Alegreya Sans', sans-serif;
+}
+.it .off:hover {
+  background: #7d1518;
+  color: #fff6d8;
+}
+.it:hover .off,
+body.touch .it.sel .off {
+  display: grid;
+}
+.it.can,
+.bag.can {
+  box-shadow: 0 0 0 3px #eaac45, 0 0 22px #b0681c;
+}
+.it.can {
+  opacity: 1;
+}
+.it.gone {
+  opacity: 0.25;
+}
+.it.ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  pointer-events: none;
+  opacity: 0.95;
+  box-shadow: 0 10px 24px #000c;
+}
+.it.ghost .off {
+  display: none;
+}
+#panel .it {
+  touch-action: manipulation;
+  cursor: grab;
+}
+#panel .it.e {
+  cursor: default;
+}
+.it.pop {
+  animation: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes pop {
+  0% {
+    transform: scale(1.35);
+    filter: brightness(2.2);
+  }
+}
+.hint.how {
+  margin: 0 0 10px;
+}
+.cnt {
+  font: 500 15px/1 'Alegreya Sans', sans-serif;
+  color: var(--dim);
+}
+.worn {
+  clear: both;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #0a0807;
+  border-left: 3px solid color-mix(in srgb, var(--c) 70%, #14100d);
+}
+.worn small {
+  color: var(--dim);
+}
+.worn h3 {
+  margin: 2px 0 4px;
+  font-size: 17px;
+}
+.worn ul {
+  margin: 0;
+}
+/* en vertical el cartel baja: arriba ya están el nombre de la planta, los orbes y los medallones */
+@media (max-width: 600px) {
+  #toast {
+    top: 25%;
+    width: min(66vw, 520px);
+  }
+  #toast .h {
+    font-size: 34px;
+  }
+}
+/* descenso del día */
+#daily {
+  display: block;
+  margin: 10px auto 0;
+  padding: 8px 16px;
+  background: #0e0b09d9;
+  border: 0;
+  border-bottom: 2px solid #8a4c15;
+  color: #f8cd72;
+  text-align: center;
+  cursor: pointer;
+}
+#daily b {
+  display: block;
+  font: 400 21px/1.1 var(--got);
+}
+#daily small {
+  font-size: 14px;
+  color: var(--ink);
+}
+#daily:hover,
+#daily:focus-visible {
+  border-color: #f8cd72;
+  background: #1c140d;
+}
+#dead .acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+#dead .res {
+  display: block;
+  margin: 12px 0 4px;
+  font: 400 27px/1.2 var(--got);
+  color: #f8cd72;
 }

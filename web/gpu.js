@@ -185,7 +185,7 @@ const GFX = (() => {
         });
       },
       inst = (n) => ({ arrayStride: n * 16, stepMode: 'instance', attributes: attr(5, Array(n).fill(4)) }),
-      MESH = [{ arrayStride: 60, attributes: attr(0, [3, 3, 4, 2, 3]) }, inst(4)],
+      MESH = [{ arrayStride: 60, attributes: attr(0, [3, 3, 4, 2, 3]) }, inst(5), { arrayStride: 16, attributes: attr(10, [4]) }],
       WALL = [{ arrayStride: 28, attributes: attr(0, [3, 3, 1]) }],
       OVER = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } },
       ADD = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } },
@@ -229,10 +229,10 @@ const GFX = (() => {
     ren('mesh', S.scene, 'meshV', 'meshF', s0, [h, g], { b: MESH, d: dep(true) });
     ren('wallR', S.scene, 'wallV', 'wallF', s3, [h], { b: WALL, d: dep(true) });
     ren('meshR', S.scene, 'meshV', 'meshF', s0, [h], { b: MESH, d: dep(true) });
-    ren('ground', S.fx, 'groundV', 'groundF', s0, [{ ...h, blend: OVER }, { ...g, writeMask: 0 }], { b: [inst(3)], d: dep(false, 'always') });
+    ren('ground', S.fx, 'groundV', 'groundF', s0, [{ ...h, blend: OVER }, { ...g, writeMask: 0 }], { b: [inst(3)], d: dep(false) });
     ren('fx', S.fx, 'fxV', 'fxF', s0, [{ ...h, blend: OVER }], { b: [inst(4)], d: dep(false) });
     ren('pts', S.fx, 'ptV', 'fxF', lay(L.lit, L.pts), [{ ...h, blend: OVER }], { d: dep(false) });
-    for (const n of [4, 8, 14]) ren('fog' + n, S.fx, 'full', 'fogF', lay(L.lit, L.depth), [{ ...h, blend: OVER }], { d: dep(false, 'always'), c: { STEPS: n } });
+    for (const n of [4, 6, 14]) ren('fog' + n, S.fx, 'full', 'fogF', lay(L.lit, L.depth), [{ ...h, blend: OVER }], { d: dep(false, 'always'), c: { STEPS: n } });
     ren('down0', S.post, 'full', 'down', p0, [h], { c: { FIRST: 1 } });
     ren('down', S.post, 'full', 'down', p0, [h], { c: { FIRST: 0 } });
     ren('up', S.post, 'full', 'upF', p0, [{ ...h, blend: ADD }]);
@@ -269,6 +269,10 @@ const GFX = (() => {
     const data = new Float32Array(at);
     all.forEach((m, i) => data.set(m, M[i][0] * 15));
     dev.queue.writeBuffer(buf('mesh', data.byteLength, GPUBufferUsage.VERTEX), 0, data);
+    // codos, rodillas y caderas van aparte
+    const joint = new Float32Array((at / 15) * 4);
+    all.forEach((m, i) => joint.set(m.j, M[i][0] * 4));
+    dev.queue.writeBuffer(buf('joint', joint.byteLength, GPUBufferUsage.VERTEX), 0, joint);
     K.base = grp(L.base, [0, B.G], [1, K.lin], [2, K.rep], [3, V.occ]);
     if (stamps) {
       T.q = dev.createQuerySet({ type: 'timestamp', count: 32 });
@@ -323,14 +327,16 @@ const GFX = (() => {
     const pu = Math.max(16, Math.round(Math.max(W < H ? W / 8.9 : H / 9.8, W / 21, H / 19) / 2) * 2);
     const again = pu !== ppu;
     ppu = pu;
+    view.h = H / ppu;
+    view.w = W / ppu;
     cv.width = W;
     cv.height = H;
     const w2 = U.tex | U.rt;
     tex('rt', W, H, HDR, w2);
     tex('gt', W, H, 'rgba8unorm', w2);
-    tex('rx', W, H, HDR, w2);
+    tex('rx', W >> 1, H >> 1, HDR, w2); // el agua deforma el reflejo: a media resolución no se nota y cuesta la cuarta parte
     tex('dp', W, H, 'depth24plus', w2);
-    tex('rd', W, H, 'depth24plus', U.rt);
+    tex('rd', W >> 1, H >> 1, 'depth24plus', U.rt);
     let a = W,
       b = H;
     for (let i = 0; i < 5; i++) {
@@ -674,16 +680,29 @@ const GFX = (() => {
       dn += a.length;
       return r;
     },
-    near = (b, cx, cz, dim = 1) => {
-      room(b.length);
+    // solo viaja a la gráfica lo que cabe en cámara, con margen para lo que asoma por alto
+    seen = (x, z, cx, cz) => Math.abs(x - cx) < view.w / 2 + 2.4 && Math.abs(z - cz) < view.h / 1.625 + 3,
+    herd = (a, cx, cz) => {
+      room(a.length);
+      const s = dn;
+      for (let i = 0; i < a.length; i += 20)
+        if (seen(a[i], a[i + 2], cx, cz)) {
+          for (let k = 0; k < 20; k++) dyn[dn + k] = a[i + k];
+          dn += 20;
+        }
+      return [s * 4, (dn - s) / 20];
+    },
+    // el decorado no anda: sus instancias se guardan sin los cuatro números del paso, que aquí van a cero
+    near = (b, cx, cz, dim = 1, w = 20) => {
+      room((b.length / 16) * w);
       const s = dn;
       for (let i = 0; i < b.length; i += 16)
-        if (Math.abs(b[i] - cx) < 14 && Math.abs(b[i + 2] - cz) < 14) {
-          for (let k = 0; k < 16; k++) dyn[dn + k] = b[i + k];
+        if (seen(b[i], b[i + 2], cx, cz)) {
+          for (let k = 0; k < w; k++) dyn[dn + k] = k < 16 ? b[i + k] : 0;
           if (dim < 1) for (let k = 8; k < 11; k++) dyn[dn + k] *= dim;
-          dn += 16;
+          dn += w;
         }
-      return [s * 4, (dn - s) / 16];
+      return [s * 4, (dn - s) / w];
     };
   // ráfagas de partículas que pide el juego: la gráfica se encarga del resto
   function spawn(a) {
@@ -748,7 +767,7 @@ const GFX = (() => {
         dn += 8;
         emit[1]++;
       }
-    const kin = Array.from({ length: 32 }, (_, i) => [i, push(get(i), 16)]),
+    const kin = Array.from({ length: 32 }, (_, i) => [i, herd(get(i), cx, cz)]),
       col = [20, near(colsB, cx, cz)],
       can = [40, near(canB, cx, cz)],
       nic = [37, near(nicB, cx, cz)],
@@ -758,7 +777,7 @@ const GFX = (() => {
       cha = [38, near(chaB, cx, cz)],
       slab = push(slaB, 12),
       gr = push(get(33), 12),
-      win = near(winB, cx, cz, 1 - Math.max(dk, ecl) * 0.6),
+      win = near(winB, cx, cz, 1 - Math.max(dk, ecl) * 0.6, 16),
       fx = push(get(32), 16);
     if (dn * 4 > B.dyn.size) buf('dyn', dyn.byteLength, GPUBufferUsage.VERTEX);
     dev.queue.writeBuffer(B.dyn, 0, dyn, 0, dn);
@@ -787,6 +806,7 @@ const GFX = (() => {
       figs = (p, k, list) => {
         p.setPipeline(P[k]);
         p.setVertexBuffer(0, B.mesh);
+        p.setVertexBuffer(2, B.joint);
         for (const [i, [off, count]] of list)
           if (count) {
             const [first, size] = M[i === 23 ? [23, 33, 34, 35, 36][biome] : i];
@@ -906,17 +926,18 @@ const GFX = (() => {
     // 2. escena
     p = pass('escena', [V.rt, V.gt], V.dp);
     p.setBindGroup(0, K.lit[0]);
+    // de delante atrás: el suelo es lo más caro por píxel y así no se calcula donde lo tapa un muro o una figura
+    walls(p, 'wall');
+    figs(p, 'mesh', [...kin, col, can, sta, ban, nic, cha, ret]);
     p.setPipeline(P.floor);
     p.setBindGroup(1, K.fl);
     p.draw(4);
     quads(p, 'ground', slab);
     quads(p, 'ground', gr);
-    walls(p, 'wall');
-    figs(p, 'mesh', [...kin, col, can, sta, ban, nic, cha, ret]);
     p.end();
     p = pass('aire', [V.rt], V.dp, true);
     p.setBindGroup(0, K.lit[0]);
-    p.setPipeline(P['fog' + (low ? 4 : hi ? 14 : 8)]);
+    p.setPipeline(P['fog' + (low ? 4 : hi ? 14 : 6)]);
     p.setBindGroup(1, K.depth);
     p.draw(3);
     quads(p, 'fx', win);

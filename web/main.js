@@ -105,7 +105,10 @@
       z = Math.min(1.5, (VW - 8) / 720, Math.max(0.75, VH / 800));
     $('#deck').style.setProperty('--z', Math.max(st, Math.round(z / st) * st * 720 > VW ? Math.floor(z / st) * st : Math.round(z / st) * st));
   }
-  addEventListener('resize', size);
+  addEventListener('resize', () => {
+    size();
+    if (mode === 'play') frameUp();
+  });
 
   // ── controles
   const keys = {},
@@ -266,6 +269,7 @@
     b.onclick = () => openP(b.dataset.p);
   });
   const openP = (t) => {
+    if (!$('#dead').hidden || F(40)[19]) return;
     release();
     UI.open(t);
   };
@@ -386,7 +390,10 @@
     }
     e.append(d);
     while (e.children.length > 4) e.firstElementChild.remove();
-    setTimeout(() => d.remove(), 2850);
+    // lo que tarde en leerse: un nombre se va pronto, dos frases esperan
+    const ms = 2300 + Math.max(0, (s || '').length - 24) * 42;
+    d.style.setProperty('--ms', ms + 'ms');
+    setTimeout(() => d.remove(), ms + 550);
   };
   let hudN = 0,
     busy = 0;
@@ -399,7 +406,7 @@
       SB[6].classList.toggle('no', h[40] < 3 && !h[42]);
       SB[6].classList.toggle('full', h[40] >= 15);
       document.body.classList.toggle('dark', !!h[42]);
-      if (h[40] >= 5 && !LS.get('ten')) {
+      if (h[40] >= 7 && !h[50] && !LS.get('ten')) {
         LS.set('ten', 1);
         toast(...TXT.tFirstDark, '#e6cf9a', 1);
       }
@@ -410,7 +417,7 @@
     $('#purge').firstElementChild.style.width = Math.min(100, (h[12] / 0.85) * 100) + '%';
     $('#purge').hidden = h[6] % 5 === 0;
     put($('#floor'), TXT.floor(h[6]));
-    put($('#place'), `${TXT.biomes[h[24]]} · ${TXT.level(h[5])}`);
+    put($('#place'), `${TXT.biomes[h[24]]} · ${TXT.level(h[5])}${day ? ' · ' + clock(day.t) : ''}`);
     if (U) {
       for (let k = 0; k < 4; k++) {
         const b = SB[k],
@@ -637,6 +644,7 @@
       else if ((k === 7 || k === 12) && F(40)[50]) continue;
       else if (k === 7) toast(TXT.boss(F(40)[6], a - 8), TXT.bossQ[a - 8][0], '#ff6b70', 1);
       else if (k === 12) toast(TXT.boss(F(40)[6], a - 8).split(',')[0], TXT.bossQ[a - 8][1], '#ff6b70', 1);
+      else if (k === 18) toast(TXT.sign[a - 8][0], TXT.sign[a - 8][1], '#ff9a5a');
       else if (k === 10) toast(TXT.tDark[0], TXT.tDark[1](a), '#a9c6d8', 1);
       else if (k === 13) toast(...TXT.tStreak(a), '#f8cd72', 1);
       else if (k === 11) toast(TXT.tCrash, '', '#f8cd72', 1);
@@ -647,8 +655,11 @@
         setTimeout(() => {
           if (mode !== 'play' || !F(40)[19]) return;
           const d = F(40)[6];
-          $('#deadp').innerHTML =
-            `<i>${TXT.epi[(Math.random() * TXT.epi.length) | 0]}</i><br>${TXT.deadBack(d, Math.floor((d - 1) / 5) * 5 + 1)}`;
+          $('#deadp').innerHTML = `<i>${TXT.epi[(Math.random() * TXT.epi.length) | 0]}</i><br>${day ? dayEnd(d) : TXT.deadBack(d, Math.floor((d - 1) / 5) * 5 + 1)}`;
+          put($('#again'), day ? TXT.dayAgain : TXT.again);
+          put($('#share'), TXT.share);
+          put($('#home'), TXT.quit);
+          $('#share').hidden = $('#home').hidden = !day;
           $('#dead').hidden = false;
         }, 1500);
       }
@@ -658,7 +669,8 @@
 
   // ── cinemáticas: el núcleo mueve la cámara y los cuerpos; aquí van las bandas y las palabras
   const CI = $('#cine');
-  let shown = '';
+  let shown = '',
+    law = -1;
   function scene(h) {
     const k = h[50],
       t = h[51],
@@ -666,6 +678,10 @@
     document.body.classList.toggle('cine', !!k);
     if (!k) {
       if (shown) CI.firstElementChild.innerHTML = shown = '';
+      // al acabar el prólogo: en la primera planta, cómo se juega; en las demás, qué hace allí la luz
+      if (law === 0) toast(document.body.classList.contains('touch') ? TXT.tMoveTouch : TXT.tMoveKeys, TXT.tGoal);
+      else if (law > 0) toast(...TXT.law[law % 5], '#f8cd72', 1);
+      law = -1;
       return;
     }
     const z = Math.floor((d - 1) / 5),
@@ -749,18 +765,23 @@
   });
 
   // ── partida
+  // descenso del día: misma fecha, misma mazmorra y misma clase para todos; no toca la partida guardada
+  let day = null;
   function save() {
-    if (mode === 'play') {
+    if (mode === 'play' && !day) {
       const c = code();
       LS.set('save', c);
       hot = c;
       saveT = 0;
     }
   }
+  // el núcleo encuadra según lo que cabe en pantalla
+  const frameUp = () => w.view(GFX.view.w / 2, GFX.view.h / 1.625);
   function entered() {
     mode = 'play';
     fade = 0;
     ver = -1;
+    frameUp();
     U = data();
     save();
     w.step(0.001);
@@ -769,17 +790,18 @@
     $('#toast').innerHTML = '';
     // al estrenar una zona, la cámara la presenta; volver a pasar por ella ya no
     const zone = d % 5 === 1 ? Math.floor(d / 5) : -1;
-    if (zone >= 0 && !(+LS.get('zone') > zone)) {
+    if (zone >= 0 && !day && !(+LS.get('zone') > zone)) {
       LS.set('zone', zone + 1);
       w.prologue();
-      if (d === 1) setTimeout(() => toast(document.body.classList.contains('touch') ? TXT.tMoveTouch : TXT.tMoveKeys, TXT.tGoal), 9600);
+      law = zone;
       return;
     }
     if (h[54] > 0) {
       toast(TXT.vigil, TXT.tVigil, '#f8cd72', 1);
       return;
     }
-    toast(TXT.floor(d), d % 5 === 0 ? TXT.tBig : TXT.place[Math.floor((d - 1) / 5) % 5][(d * 3 + Math.floor(d / 25)) % 4], '', 1);
+    if (day && d === 1) toast(TXT.day, TXT.dayHint(TXT.classes[day.cls][0]), '#f8cd72', 1);
+    else toast(TXT.floor(d), d % 5 === 0 ? TXT.tBig : TXT.place[Math.floor((d - 1) / 5) % 5][(d * 3 + Math.floor(d / 25)) % 4], '', 1);
     if (d === 1 && U.kills === 0)
       setTimeout(
         () =>
@@ -798,9 +820,49 @@
   }
   $('#again').onclick = () => {
     $('#dead').hidden = true;
+    if (day) return daily();
     w.respawn();
     entered();
   };
+  const today = () => {
+    const key = new Date().toISOString().slice(0, 10),
+      n = key.split('-').reduce((a, b) => (Math.imul(a, 31) + +b) >>> 0, 7);
+    let best = null;
+    try {
+      best = JSON.parse(LS.get('day') || 'null');
+    } catch {}
+    return { key, seed: Math.imul(n, 2654435761) >>> 0, cls: Math.floor(Date.parse(key) / 864e5) % 3, best: best?.key === key ? best : null, t: 0 };
+  };
+  function daily() {
+    day = today();
+    w.daily(day.cls, day.seed);
+    begin();
+  }
+  const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const score = (r) => TXT.dayScore(r.depth, r.kills, clock(r.t));
+  const dayName = (key) => new Date(key + 'T12:00').toLocaleDateString(TXT.locale, { day: 'numeric', month: 'long', year: 'numeric' });
+  function dayEnd(d) {
+    const r = { key: day.key, depth: d, kills: data().kills, t: Math.round(day.t) },
+      b = day.best,
+      up = !b || r.depth > b.depth || (r.depth === b.depth && r.kills > b.kills);
+    if (up) LS.set('day', JSON.stringify(r));
+    day.last = r;
+    return `<b class="res">${score(r)}</b>${up ? (b ? TXT.dayBest : '') : TXT.dayWas(score(b))}`;
+  }
+  $('#share').onclick = async (e) => {
+    const r = day.last,
+      text = `Sima · ${dayName(r.key)}\n${score(r)}\n${'🕯️'.repeat(Math.min(r.depth, 20))}`,
+      url = location.origin + location.pathname,
+      b = e.currentTarget;
+    try {
+      if (document.body.classList.contains('touch') && navigator.share) await navigator.share({ text, url });
+      else {
+        await navigator.clipboard.writeText(text + '\n' + url);
+        put(b, TXT.copied);
+      }
+    } catch {}
+  };
+  $('#home').onclick = () => title();
   // textos fijos de la página: se vuelven a poner al cambiar de idioma
   function labels() {
     put($('#title p'), TXT.tagline);
@@ -829,6 +891,11 @@
   };
   function title() {
     mode = 'title';
+    day = null;
+    law = -1;
+    shown = '';
+    CI.firstElementChild.innerHTML = $('#toast').innerHTML = '';
+    document.body.classList.remove('cine', 'dark');
     release();
     $('#hud').classList.remove('off');
     $('#hud').hidden = true;
@@ -844,6 +911,12 @@
     $('#go').innerHTML = has
       ? `<button class="big" id="cont">${TXT.cont}</button><button class="big alt" id="new">${TXT.fresh}</button>`
       : `<button class="big" id="new">${TXT.descend}</button>`;
+    const td = today();
+    $('#go').insertAdjacentHTML(
+      'beforeend',
+      `<button id="daily"><b>${TXT.day}</b><small>${dayName(td.key)} · ${TXT.classes[td.cls][0]}${td.best ? ' · ' + TXT.floor(td.best.depth) : ''}</small></button>`,
+    );
+    $('#daily').onclick = daily;
     $('#cls').innerHTML = TXT.classes.map(
       (c, i) =>
         `<button data-c="${i}" class="${i === cls ? 'on' : ''}"><canvas width="220" height="220"></canvas><b>${c[0]}</b><small>${c[1]}</small></button>`,
@@ -901,9 +974,9 @@
         yaw: -0.45,
         pitch: 0.16,
         tint: [
-          [0.27, 0.17, 0.52],
-          [0.17, 0.34, 0.17],
-          [0.56, 0.08, 0.07],
+          [0.17, 0.14, 0.31],
+          [0.16, 0.21, 0.15],
+          [0.38, 0.05, 0.05],
         ][i],
         warm: [1.75, 1.25, 0.8],
         fill: 0.04,
@@ -941,10 +1014,16 @@
   UI.init(w, {
     data,
     code,
-    load: loadCode,
+    load: (t) => {
+      const ok = loadCode(t);
+      if (ok) day = null;
+      return ok;
+    },
+    daily: () => !!day,
     opt,
     optset,
     lang: setLang,
+    toast: (t) => toast(t, '', '#ff7a7a'),
     closed() {
       U = data();
       save();
@@ -1018,6 +1097,7 @@
         r -= d;
       }
       events();
+      if (day && !F(40)[19] && !F(40)[50]) day.t += dt;
     }
     const h = F(40);
     if (h[25] !== ver) {
@@ -1037,7 +1117,7 @@
       hud(h, time);
       scene(h);
       vigil(h);
-      if (h[55] > 0.9 && !LS.get('veil')) {
+      if (h[55] > 0.9 && !h[50] && !LS.get('veil')) {
         LS.set('veil', 1);
         toast(...TXT.tVeil, '#9fc4ff', 1);
       }
@@ -1063,6 +1143,25 @@
     w.step(0.016);
     requestAnimationFrame(frame);
   };
+  // lo que se pinta una sola vez se prepara en la portada, a ratos libres, y no al dar el primer paso
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60));
+  const jobs = [
+    () => ART.orb($('#olife'), 1, 'blood', 0),
+    () => ART.orb($('#omana'), 1, 'ice', 0),
+    () => ART.tenebrario(TEN, 0, 0, 0),
+    ...['dash', 'flask', ...TXT.skc.map((_, i) => 's' + i)].map((k) => () => ART.img(k)),
+    () => {
+      for (const f of ['700 13px', '700 14px']) {
+        g2.font = f + ' "Alegreya Sans",sans-serif';
+        g2.fillText(TXT.emod.join('') + '0123456789', 0, -40);
+      }
+    },
+  ];
+  const warm = () => {
+    jobs.shift()?.();
+    if (jobs.length) idle(warm);
+  };
+  setTimeout(warm, 900);
   window.SIMA = {
     w,
     F,
