@@ -93,6 +93,11 @@ struct VWa { @builtin(position) pos: vec4f, @location(0) w: vec3f, @location(1) 
 }
 @fragment fn wallF(i: VWa) -> GB {
   FC = i.pos.xy; let w = i.w; let nn = i.n; let B = i32(G.biome); let top = i.t > .5; let V = normalize(G.eye - w); let gx = dpdx(w); let gy = dpdy(w);
+  // en el reflejo, lo que caería sobre suelo seco no lo va a ver nadie: se deja sin sombrear
+  if (G.mir.x > .5 && G.oth.z <= 0.) {
+    let p = mix(G.eye.xz, w.xz, G.eye.y / (G.eye.y + max(w.y, 0.))) / 64.; let e = .5 / 64.;
+    if (max(max(textureSampleLevel(tWm, lin, p + vec2f(e, e), 0.).r, textureSampleLevel(tWm, lin, p - vec2f(e, e), 0.).r), max(textureSampleLevel(tWm, lin, p + vec2f(e, -e), 0.).r, textureSampleLevel(tWm, lin, p + vec2f(-e, e), 0.).r)) < .44) { return GB(vec4f(0), vec4f(.5, 1, 0, 1)); }
+  }
   // recorta en trama los muros que tapan al jugador
   let ro = G.hero + vec3f(0, .7, 0); let rd = normalize(G.eye - ro); let q0 = w - ro; let along = dot(q0, rd);
   if (along > .35 && ss(1.1, 2.5, length(q0 - rd * along)) < h21(floor(FC)) * .94 + .04) { discard; }

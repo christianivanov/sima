@@ -715,6 +715,22 @@ mod tests {
         assert!(h.souls >= 9., "su luz acompaña al entrar");
     }
     #[test]
+    fn puddles_are_the_exception() {
+        let mut all = vec![];
+        for depth in (1..100).filter(|d| (d - 1) / 5 % 5 != 2 && d % 5 != 0) {
+            let mut m = Map::empty();
+            m.generate(depth, false, None, &mut Rng::new(depth as u64 * 77));
+            let floor: Vec<_> = (0..N * N).filter(|&i| m.wall[i] == 0).map(|i| ((i % N) as f32 + 0.5, (i / N) as f32 + 0.5)).collect();
+            let wet = floor.iter().filter(|p| m.depth_at(p.0, p.1) > map::SHORE).count();
+            assert!(floor.iter().any(|p| m.depth_at(p.0, p.1) > map::DEEP), "siempre hay por dónde cruzar: planta {depth}");
+            all.push(wet as f32 / floor.len() as f32);
+        }
+        all.sort_by(f32::total_cmp);
+        let mean = all.iter().sum::<f32>() / all.len() as f32;
+        println!("agua: media {mean:.3}, mediana {:.3}, máxima {:.3}", all[all.len() / 2], all[all.len() - 1]);
+        assert!(mean < 0.12 && all[all.len() - 1] < 0.4);
+    }
+    #[test]
     fn water_never_blocks_and_follows_the_walls() {
         for depth in 1..40 {
             let gen = || {

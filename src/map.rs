@@ -297,8 +297,8 @@ impl Map {
             (hash(i, j) * (1. - f) + hash(i + 1, j) * f) * (1. - g) + (hash(i, j + 1) * (1. - f) + hash(i + 1, j + 1) * f) * g
         };
         let mut pools: Vec<(f32, f32, f32)> = vec![];
-        let want = if boss { 0 } else { 4 };
-        for _ in 0..400 {
+        let want = if boss { 0 } else { 2 + (r.f() < 0.4) as usize };
+        for k in 0..600 {
             if pools.len() >= want {
                 break;
             }
@@ -307,14 +307,20 @@ impl Map {
             let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
             // la primera queda cerca de la entrada, para que se descubra pronto
             let near = (fx - self.spawn.0).hypot(fy - self.spawn.1);
-            let fits = if pools.is_empty() { (3.5..13.).contains(&near) } else { near > 9. };
+            let fits = if pools.is_empty() { (3.5..if k < 300 { 13. } else { 99. }).contains(&near) } else { near > 9. };
             if open && fits && (fx - self.exit.0).hypot(fy - self.exit.1) > 5. && pools.iter().all(|p| (p.0 - fx).hypot(p.1 - fy) > 9.) {
                 pools.push((fx, fy, r.r(1.7, 2.5)));
             }
         }
         // cada hermano caído tiene el agua delante
         pools.extend(self.props.iter().filter(|p| p.kind == 10).map(|p| (p.x, p.y + 1.5, 1.7)));
-        let low = [0.505, 0.565, 9., 0.50, 0.52][self.biome as usize];
+        // cada planta tiene su humedad: casi todas están secas salvo las pozas, y de vez en cuando toca una inundada
+        let damp = match r.f() {
+            f if f < 0.5 => 9.,
+            f if f < 0.85 => 0.09,
+            _ => 0.03,
+        };
+        let low = [0.505, 0.545, 9., 0.50, 0.52][self.biome as usize] + damp;
         for j in 0..NW {
             for i in 0..NW {
                 let (x, y) = (i as f32 * 0.5 + 0.25, j as f32 * 0.5 + 0.25);

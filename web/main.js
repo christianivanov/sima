@@ -6,6 +6,7 @@
     ov = $('#ov'),
     g2 = ov.getContext('2d'),
     fail = (m) => {
+      LOAD.done();
       $('#err').hidden = false;
       $('#err').textContent = m;
     };
@@ -18,10 +19,12 @@
     console.error(e);
     return fail(TXT.eWasm);
   }
+  LOAD(2);
   try {
     const d = await GFX.init(cv);
     if (!d) return fail(TXT.eGl);
     d.lost.then(lost);
+    LOAD(2);
   } catch (e) {
     console.error(e);
     return fail(TXT.eGfx + e.message.slice(0, 160));
@@ -955,7 +958,7 @@
     });
     $('#lang').innerHTML = Object.keys(LANG)
       .map((k) => `<button data-lang="${k}" lang="${k}" aria-pressed="${k === TXT.lang}">${LANG[k].name}</button>`)
-      .join('');
+      .join('') + `<button id="again-open">${TXT.watch}</button>`;
   }
   function setLang(k) {
     TXT.lang = k;
@@ -963,6 +966,7 @@
     labels();
   }
   $('#lang').onclick = (e) => {
+    if (e.target.id === 'again-open') return void opening();
     const k = e.target.dataset?.lang;
     if (!k) return;
     setLang(k);
@@ -1029,9 +1033,21 @@
       }
       LS.set('zone', 0);
       w.new_game(cls, (Math.random() * 4e9) >>> 0, 0);
-      begin();
+      if (LS.get('open')) return begin();
+      LS.set('open', 1);
+      LS.set('zone', 1); // la intro ya cuenta lo que contaba el paseo por las criptas
+      opening().then(begin);
     };
   }
+  // sonido de cada cuadro: el órgano del pozo, el soplo, el agua, la campana y el título
+  const opening = () =>
+    OPENING.play({
+      lines: TXT.opening,
+      cls,
+      skip: TXT.skip,
+      calm: !opt.shake || matchMedia('(prefers-reduced-motion: reduce)').matches,
+      snd: (k) => SND.play([37, 29, 46, 38, 31][k], [0.7, 1, 0.6, 1, 0.8][k]),
+    });
   function demo() {
     w.new_game((Math.random() * 3) | 0, (Math.random() * 1e9) >>> 0, 1);
     ver = -1;
@@ -1163,6 +1179,7 @@
       }
     }
     if (mode === 'title') {
+      if (OPENING.on) return SND.tick(0, false, 0);
       ART.cover($('#cover'), innerWidth, innerHeight, time);
       SND.tick(0, false, 0);
       return;
@@ -1227,6 +1244,8 @@
     title();
     w.step(0.016);
     requestAnimationFrame(frame);
+    // la portada tarda en pintarse la primera vez: las velas se quedan hasta que ya está en pantalla
+    if (LOAD) requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(LOAD.done, 60))));
   };
   // lo que se pinta una sola vez se prepara en la portada, a ratos libres, y no al dar el primer paso
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60));

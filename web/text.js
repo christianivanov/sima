@@ -32,7 +32,9 @@ const TXT = (() => {
       return null;
     }
   };
-  let lang = LANG[load()] ? load() : 'en';
+  // la primera vez, el idioma del navegador
+  const own = (navigator.language || '').slice(0, 2);
+  let lang = LANG[load()] ? load() : LANG[own] ? own : 'en';
   const L = () => LANG[lang];
   // crear un formateador cuesta mil veces más que usarlo: uno por idioma y número de decimales
   const fmts = {};

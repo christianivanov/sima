@@ -234,8 +234,10 @@ const UI = (() => {
     if (tab === 'tree') initTree();
   }
   // el botón «atrás» del móvil cierra el panel, como en cualquier otra aplicación
-  let trail = false;
+  let trail = false,
+    mine = 0; // retrocesos que ha pedido el propio menú al cerrarse
   addEventListener('popstate', () => {
+    if (mine) return void mine--;
     if (!trail) return;
     trail = false;
     if (!$('#panel').hidden) close();
@@ -257,6 +259,7 @@ const UI = (() => {
   function close() {
     if (trail) {
       trail = false;
+      mine++;
       history.back();
     }
     $('#panel').hidden = true;

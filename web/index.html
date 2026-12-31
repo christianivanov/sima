@@ -12,11 +12,114 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@400;600;800&family=Jacquard+12&family=Jacquard+24&family=Alegreya+Sans:wght@400;500;700;800&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
     />
     <link rel="preload" href="sima.wasm" as="fetch" type="application/wasm" crossorigin />
-    <link rel="stylesheet" href="style.css" />
+    <style>
+      /* lo único que hace falta para enseñar algo desde el primer instante */
+      html,
+      body {
+        margin: 0;
+        background: #050404;
+      }
+      #load {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 26px;
+        background: #050404;
+        color: #b99763;
+        font: 500 17px/1.4 'Alegreya Sans', Georgia, serif;
+        transition: opacity 0.35s;
+      }
+      #load.out {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #load div {
+        display: flex;
+        align-items: flex-end;
+        gap: 6px;
+        height: 84px;
+        border-bottom: 4px solid #663610;
+      }
+      #load i {
+        position: relative;
+        width: 8px;
+        height: calc(22px + 4px * var(--h));
+        background: #3a2d20;
+      }
+      #load i.on {
+        background: #d3b684;
+      }
+      #load i.on::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        bottom: calc(100% + 4px);
+        width: 8px;
+        height: 12px;
+        background: linear-gradient(#f07c1c 4px, #ffd968 4px 8px, #fee9ab 8px);
+        box-shadow: 0 0 22px 6px #f07c1c55;
+        animation: llama 0.5s steps(2) infinite;
+      }
+      #load i:nth-child(odd).on::before {
+        animation-delay: -0.25s;
+      }
+      @keyframes llama {
+        50% {
+          height: 16px;
+        }
+      }
+      #load p,
+      #load small {
+        margin: 0;
+        text-align: center;
+      }
+      #load small {
+        min-height: 1.4em;
+        color: #80623d;
+      }
+    </style>
   </head>
   <body>
+    <div id="load" role="status">
+      <div></div>
+      <p></p>
+      <small></small>
+    </div>
+    <script>
+      // quince velas, como el tenebrario: se encienden según va llegando el juego
+      window.LOAD = (() => {
+        const e = document.getElementById('load'),
+          es = (() => {
+            try {
+              return (localStorage.getItem('sima.lang') || navigator.language).startsWith('es');
+            } catch {
+              return false;
+            }
+          })();
+        let n = 0;
+        e.firstElementChild.innerHTML = Array.from({ length: 15 }, (_, i) => `<i style="--h:${7 - Math.abs(i - 7)}"></i>`).join('');
+        e.children[1].textContent = es ? 'Encendiendo las velas…' : 'Lighting the candles…';
+        const slow = setTimeout(() => (e.children[2].textContent = es ? 'La primera vez tarda un poco más.' : 'The first time takes a little longer.'), 5000);
+        const step = (k = 1) => {
+          for (; k > 0 && n < 15; k--) e.firstElementChild.children[n++].className = 'on';
+        };
+        step.done = () => {
+          clearTimeout(slow);
+          step(15);
+          e.classList.add('out');
+          setTimeout(() => e.remove(), 400);
+        };
+        return step;
+      })();
+    </script>
+    <link rel="stylesheet" href="style.css" />
     <canvas id="gl"></canvas><canvas id="ov"></canvas>
 
     <div id="hud" hidden>
@@ -74,16 +177,23 @@
         <button class="big alt" id="home" hidden></button>
       </div>
     </section>
+    <section id="open" hidden>
+      <canvas></canvas>
+      <h1 hidden>Sima</h1>
+      <p></p>
+      <button></button>
+    </section>
     <div id="err" hidden></div>
 
-    <script src="palette.js"></script>
-    <script src="models.js"></script>
-    <script src="gpu.js"></script>
-    <script src="lang.js"></script>
-    <script src="text.js"></script>
-    <script src="art.js"></script>
-    <script src="audio.js"></script>
-    <script src="ui.js"></script>
-    <script src="main.js"></script>
+    <script src="palette.js" onload="LOAD()"></script>
+    <script src="models.js" onload="LOAD()"></script>
+    <script src="gpu.js" onload="LOAD()"></script>
+    <script src="lang.js" onload="LOAD()"></script>
+    <script src="text.js" onload="LOAD()"></script>
+    <script src="art.js" onload="LOAD()"></script>
+    <script src="audio.js" onload="LOAD()"></script>
+    <script src="opening.js" onload="LOAD()"></script>
+    <script src="ui.js" onload="LOAD()"></script>
+    <script src="main.js" onload="LOAD()"></script>
   </body>
 </html>

@@ -73,6 +73,7 @@ Twelve brothers never came back up. They kneel in the dark, each with a dead can
 | ![The Forge](docs/forge.jpg)<br>**The Forge** · riveted iron and embers | ![Rotten Garden](docs/garden.jpg)<br>**Rotten Garden** · roots that ate the chapel |
 | ![The Void](docs/void.jpg)<br>**The Void** · gold inlay on black stone | ![The Smith's anvil, half the floor about to burn](docs/eclipse.jpg)<br>**Bosses** · the Smith uses the room as an anvil |
 
+- **A short opening.** Four scenes of pixel art, drawn by formula at twelve frames a second, tell what happened to the Brotherhood. Watch the water in the third one.
 - **They make an entrance.** Bosses climb out of the ground, name themselves and roar. At half life they crack the arena open, and when they die the light they swallowed comes out. Every scene is staged by the simulation itself, and any key skips it.
 - **After half life, each boss dances differently.** The King marches rows of graves across the room with one winding gap. The Mother closes a fence around you and leaves one gate. The Smith blows up the floor like a chessboard, one colour and then the other. The One Who Watches sweeps the room like a lighthouse.
 - **The vigil.** Some doors lead to ninety seconds in a round room with six braziers going out one by one. The horde grows with how fast you clear it, and every few seconds you choose one of three graces: a crown of embers, open sky, a frozen tide.
@@ -249,6 +250,7 @@ node tools/bot.mjs all 25   # a bot plays all three classes and reports deaths a
 | `src/water.rs` | ripples, crossing to the other side, the lost brothers |
 | `src/rites.rs` | cinematics, the vigil, light as a rule, the crafting bench |
 | `web/gpu.js` · `web/wgsl/` | WebGPU renderer: cascades, particles, fog, reflections, pixel pipeline |
+| `web/opening.js` | the opening: its own small pixel renderer, with candlelight, moonlight and dithering |
 | `web/models.js` · `web/art.js` | procedural creatures, props and illustrations |
 | `web/audio.js` | synthesis, mastering, mixer and generative music |
 | `tools/cover.html` | the cover above: a sculpture of distance fields, lit by one candle |

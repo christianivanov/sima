@@ -2570,3 +2570,63 @@ body.touch .it.sel .off {
 #hud:has(#plan:not([hidden])) #map {
   opacity: 0;
 }
+
+/* la intro */
+#open {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #050404;
+  transition: opacity 0.5s;
+}
+#open.out {
+  opacity: 0;
+  pointer-events: none;
+}
+#open canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+#open p {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 60px 24px calc(34px + env(safe-area-inset-bottom));
+  text-align: center;
+  font: 500 clamp(19px, 2.4vw, 27px)/1.35 'Alegreya Sans', sans-serif;
+  color: #f1e4c8;
+  background: linear-gradient(#0000, #050404e6 55%);
+  text-shadow: 0 2px 3px #000;
+  text-wrap: balance;
+  animation: cinep 0.7s ease-out;
+}
+#open h1 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5vh;
+  margin: 0;
+  text-align: center;
+  font: 400 clamp(110px, 24vw, 230px) / 0.8 'Jacquard 24', 'Grenze Gotisch', serif;
+  color: #f0dcae;
+  text-shadow:
+    0 0.03em 0 #8a4c15,
+    0 0.055em 0 #45240c,
+    0 0 60px #000;
+  animation: cinep 0.5s ease-out;
+}
+#open button {
+  position: absolute;
+  right: calc(14px + env(safe-area-inset-right));
+  top: calc(14px + env(safe-area-inset-top));
+  min-height: 44px;
+  padding: 0 16px;
+  color: #d3b684;
+  background: #0a0807b3;
+  border: 2px solid #663610;
+}

@@ -294,6 +294,14 @@ const LANG = {
     vsSame: 'No difference',
     dropOn: 'Drop it on your gear to wear it',
     dropOff: 'Drop it in the satchel to take it off',
+    opening: [
+      'The Brotherhood of the Last Candle went down on a Holy Wednesday with a thousand lights.',
+      'One by one, something put them out.',
+      'On the seventh day a single candle came back up, step by step, with nobody holding it.',
+      'Tonight it is your turn. You have wax on your hands and nobody has told you why.',
+    ],
+    skip: 'Skip',
+    watch: 'Watch the opening',
     // ── the water and the brothers
     tWater: ['The water covers you here', 'Blow out your candles in deep water and you will cross to the other side.'],
     tCross: ['The other side', 'Your reflection stays behind and they go for it. Come up through other water before your candles run out.'],
@@ -758,6 +766,14 @@ const LANG = {
     vsSame: 'Sin diferencias',
     dropOn: 'Suéltalo sobre tu equipo para ponértelo',
     dropOff: 'Suéltalo en el zurrón para quitártelo',
+    opening: [
+      'La Hermandad de la Última Vela bajó un Miércoles Santo con mil luces.',
+      'Algo las fue apagando, una a una.',
+      'Al séptimo día volvió a subir una sola vela, escalón a escalón, sin nadie que la llevara.',
+      'Esta noche te toca a ti. Traes cera en las manos y nadie te ha dicho por qué.',
+    ],
+    skip: 'Saltar',
+    watch: 'Ver la intro',
     // ── el agua y los hermanos
     tWater: ['Aquí el agua cubre', 'Sopla tus velas en agua honda y pasarás al otro lado.'],
     tCross: ['El otro lado', 'Tu reflejo se queda y van a por él. Sal por otra agua antes de quedarte sin velas.'],
