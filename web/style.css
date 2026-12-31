@@ -2617,8 +2617,17 @@ body.touch .it.sel .off {
   text-shadow:
     0 0.03em 0 #8a4c15,
     0 0.055em 0 #45240c,
-    0 0 60px #000;
+    0 0 0.12em #000,
+    0 0 0.4em #000;
   animation: cinep 0.5s ease-out;
+}
+/* apaisado, el hermano se aparta a la derecha y deja sitio al nombre */
+@media (min-aspect-ratio: 11/10) {
+  #open h1 {
+    right: 44%;
+    top: 26vh;
+    font-size: clamp(90px, min(21vw, 46vh), 300px);
+  }
 }
 #open button {
   position: absolute;

@@ -974,6 +974,8 @@
   };
   function title() {
     mode = 'title';
+    // quien no ha visto la intro la tendrá lista para cuando pulse
+    if (!LS.get('open')) setTimeout(() => OPENING.load().catch(() => 0), 800);
     day = null;
     law = -1;
     shown = '';
@@ -1039,14 +1041,14 @@
       opening().then(begin);
     };
   }
-  // sonido de cada cuadro: el órgano del pozo, el soplo, el agua, la campana y el título
+  // campana, gota, el coro que se hunde, el soplo, el corazón, los dedos en la mecha, el agua, la llama, el nimbo y el título
   const opening = () =>
     OPENING.play({
       lines: TXT.opening,
       cls,
       skip: TXT.skip,
       calm: !opt.shake || matchMedia('(prefers-reduced-motion: reduce)').matches,
-      snd: (k) => SND.play([37, 29, 46, 38, 31][k], [0.7, 1, 0.6, 1, 0.8][k]),
+      snd: (k) => SND.play([14, 40, 46, 29, 38, 29, 45, 0, 35, 31][k], [0.8, 1.5, 0.9, 1, 1, 0.9, 0.5, 0.4, 0.8, 0.8][k]),
     });
   function demo() {
     w.new_game((Math.random() * 3) | 0, (Math.random() * 1e9) >>> 0, 1);

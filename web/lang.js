@@ -295,8 +295,9 @@ const LANG = {
     dropOn: 'Drop it on your gear to wear it',
     dropOff: 'Drop it in the satchel to take it off',
     opening: [
-      'The Brotherhood of the Last Candle went down on a Holy Wednesday with a thousand lights.',
-      'One by one, something put them out.',
+      'The Brotherhood of the Last Candle went down on a Holy Wednesday with a thousand lights and one order: put out what was burning at the bottom.',
+      'On the third day the singing stopped. At the bottom there was water, and the water looked back.',
+      'Then the candles began to go out, one by one. Someone was putting them out.',
       'On the seventh day a single candle came back up, step by step, with nobody holding it.',
       'Tonight it is your turn. You have wax on your hands and nobody has told you why.',
     ],
@@ -767,8 +768,9 @@ const LANG = {
     dropOn: 'Suéltalo sobre tu equipo para ponértelo',
     dropOff: 'Suéltalo en el zurrón para quitártelo',
     opening: [
-      'La Hermandad de la Última Vela bajó un Miércoles Santo con mil luces.',
-      'Algo las fue apagando, una a una.',
+      'La Hermandad de la Última Vela bajó un Miércoles Santo con mil luces y una orden: apagar lo que ardía al fondo.',
+      'Al tercer día dejaron de oírse los cantos. Al fondo había agua, y el agua los miró.',
+      'Luego se fueron apagando las velas, una a una. Alguien las apagaba.',
       'Al séptimo día volvió a subir una sola vela, escalón a escalón, sin nadie que la llevara.',
       'Esta noche te toca a ti. Traes cera en las manos y nadie te ha dicho por qué.',
     ],

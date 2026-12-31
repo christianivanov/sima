@@ -1080,6 +1080,9 @@ const GFX = (() => {
       return prof?.ms;
     },
     fetch: get,
+    get dev() {
+      return dev;
+    },
     // avisa con [x, y, lado, 32×32 luminancias] cada vez que hay una medida nueva de la luz
     gauge: (f) => (luxCb = f),
     init,
