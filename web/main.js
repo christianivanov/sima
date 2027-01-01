@@ -21,9 +21,9 @@
   }
   LOAD(2);
   try {
-    const d = await GFX.init(cv);
+    const d = await GFX.init(cv, STAGE);
     if (!d) return fail(TXT.eGl);
-    d.lost.then(lost);
+    GFX.onlost = lost; // solo si el motor no consigue rehacerse solo
     LOAD(2);
   } catch (e) {
     console.error(e);
@@ -60,7 +60,7 @@
   const optset = () => {
     LS.set('opt', JSON.stringify(opt));
     for (const k of ['sfx', 'mus']) SND.set(k, [0, 0.5, 1, 1.6][opt[k] === true ? 2 : +opt[k]]);
-    tier = opt.q === 2 ? 3 : 0;
+    auto.set((tier = opt.q === 2 ? 3 : 0));
     GFX.tune(opt.q === 3, opt.q === 2);
     size();
   };
@@ -81,9 +81,7 @@
     saveT = 0,
     zoomT = 1,
     zoom = 1,
-    slowN = 0,
-    frames = 0,
-    acc = 0;
+    auto = GFX.governor();
   ART.predella($('#pred'));
   const setTouch = (t) => document.body.classList.toggle('touch', t);
   setTouch(matchMedia('(pointer:coarse)').matches);
@@ -1164,6 +1162,7 @@
 
   function frame(now) {
     requestAnimationFrame(frame);
+    if (GFX.down) return (last = 0);
     if (!last) {
       last = now;
       return;
@@ -1172,21 +1171,12 @@
     last = now;
     time += dt;
     if (!opt.fix && !document.hidden) {
-      acc += dt;
-      if (++frames >= 50) {
-        const ms = (acc / frames) * 1000;
-        // a la primera caída pequeña basta con refrescar el reflejo la mitad de veces, que no se nota
-        if ((ms > 21 ? tier < 4 : ms > 18.2 && tier < 1) && !opt.q) {
-          if (++slowN >= 2) {
-            // se va soltando lastre por orden: reflejos, refresco de la luz, sombras y, lo último, resolución
-            tier++;
-            if (tier === 3) GFX.tune(false, true);
-            size();
-            slowN = 0;
-          }
-        } else slowN = 0;
-        frames = 0;
-        acc = 0;
+      // se va soltando lastre por orden: reflejos, refresco de la luz, sombras y, lo último, resolución. Y se recupera al revés
+      if (!opt.q && auto.frame(dt * 1000)) {
+        const few = tier > 2;
+        tier = auto.tier;
+        if (few !== tier > 2) GFX.tune(false, tier > 2);
+        size();
       }
     }
     if (mode === 'title') {
@@ -1219,7 +1209,7 @@
       SND.tick(0, false, h[24]);
       return;
     }
-    GFX.render(F, time, h, { shake: opt.shake ? h[16] : 0, zoom, fade, tier, dt, calm: !opt.shake, bri: [0.92, 1.12, 1.5][opt.bri] });
+    GFX.render(STAGE.scene(F, h), time, { shake: opt.shake ? h[16] : 0, zoom, fade, tier, dt, calm: !opt.shake, bri: [0.92, 1.12, 1.5][opt.bri] });
     overlay(h);
     if (mode === 'play') {
       hud(h, time);

@@ -250,8 +250,8 @@ node tools/bot.mjs all 25   # a bot plays all three classes and reports deaths a
 | `src/data.rs` | skills, supports, affixes, items, passive tree |
 | `src/water.rs` | ripples, crossing to the other side, the lost brothers |
 | `src/rites.rs` | cinematics, the vigil, light as a rule, the crafting bench |
-| `web/gpu.js` · `web/wgsl/` | WebGPU renderer: cascades, particles, fog, reflections, pixel pipeline |
-| `web/opening.js`, `web/wgsl/opening.wgsl` | the opening: five distance-field sculptures, ink outlines, dithering and the game palette |
+| [`web/engine/`](web/engine/README.md) | WebGPU renderer: cascades, particles, fog, reflections, pixel pipeline |
+| `web/opening.js`, `web/stage/opening.wgsl` | the opening: five distance-field sculptures, ink outlines, dithering and the game palette |
 | `web/models.js` · `web/art.js` | procedural creatures, props and illustrations |
 | `web/audio.js` | synthesis, mastering, mixer and generative music |
 | `tools/cover.html` | the cover above: a sculpture of distance fields, lit by one candle |

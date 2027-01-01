@@ -1,4 +1,4 @@
-// La intro: cinco cuadros esculpidos a la luz de una vela (wgsl/opening.wgsl), en píxeles gordos y a doce fotogramas por segundo.
+// La intro: cinco cuadros esculpidos a la luz de una vela (stage/opening.wgsl), en píxeles gordos y a doce fotogramas por segundo.
 'use strict';
 const OPENING = (() => {
   const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v),
@@ -18,10 +18,11 @@ const OPENING = (() => {
 
   // se compila una sola vez, y en segundo plano: el título puede ir adelantándolo
   let ready;
-  const load = () =>
-    (ready ??= (async () => {
+  const load = () => {
+    if (dev !== GFX.dev) ready = null; // el motor se rehízo: lo compilado ya no vale
+    return (ready ??= (async () => {
       dev = GFX.dev;
-      const code = await (await GFX.fetch('wgsl/opening.wgsl')).text(),
+      const code = await (await GFX.fetch('stage/opening.wgsl')).text(),
         module = dev.createShaderModule({ label: 'opening', code }),
         make = (entryPoint, targets, constants) =>
           dev.createRenderPipelineAsync({
@@ -39,6 +40,7 @@ const OPENING = (() => {
       ready = null;
       throw e;
     }));
+  };
 
   function size(c) {
     const p = Math.max(2, Math.round(Math.min(innerHeight / 176, innerWidth / 132)));

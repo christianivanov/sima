@@ -970,10 +970,9 @@ const SND = (() => {
       -6,
     ],
   };
-  function toBuf(f) {
+  function wide(f) {
     // graves al centro y agudos abiertos: el canal derecho pasa por dos filtros paso-todo
-    const b = ac.createBuffer(2, f.length, SR),
-      lo = filt(f.slice(), 'lp', 260),
+    const lo = filt(f.slice(), 'lp', 260),
       r = f.map((v, i) => v - lo[i]);
     for (const [ms, g] of [
       [3.1, 0.55],
@@ -987,13 +986,14 @@ const SND = (() => {
         r[i] = y;
       }
     }
-    b.copyToChannel(f, 0);
-    b.copyToChannel(
-      r.map((v, i) => v + lo[i]),
-      1,
-    );
-    return b;
+    return [f, r.map((v, i) => v + lo[i])];
   }
+  const wrap = (two) => {
+    const b = ac.createBuffer(2, two[0].length, SR);
+    two.forEach((d, i) => b.copyToChannel(d, i));
+    return b;
+  };
+  const toBuf = (f) => wrap(wide(f));
   // ── masterización: cada toma sale con el mismo reparto de graves y agudos y la misma sonoridad,
   //    así que el nivel de la tabla significa lo mismo para una campana que para un trueno
   const HEAVY = { 5: 0.45, 8: 0.5, 18: 0.4, 24: 0.45, 25: 0.45, 29: 0.5, 31: 0.5, 36: 0.35, 38: 0.6 };
@@ -1068,11 +1068,12 @@ const SND = (() => {
     },
     CAP = { 10: 4, 11: 4, 18: 4, 33: 2, 34: 2, 13: 2, 1: 4, 2: 4 },
     voices = [];
+  const take = (id) => wide(master(FX[id][1](), id));
   const cook = (id) => {
     if (!bank[id] && FX[id]) bank[id] = [];
     const k = bank[id];
     if (k && k.length < FX[id][0]) {
-      k.push(toBuf(master(FX[id][1](), id)));
+      k.push(wrap(take(id)));
     }
     return k;
   };
@@ -1254,15 +1255,60 @@ const SND = (() => {
       ac = null;
       return;
     }
-    // el resto del banco se cocina poco a poco para no dar tirones
+    // el resto del banco se cocina en otro hilo: una toma de cada efecto, las cuerdas de la música y luego las variaciones
     const q = [];
-    for (let v = 0; v < 14; v++) for (const id in FX) if (v < FX[id][0]) q.push(id);
-    const go = () => {
-      const t = performance.now();
-      while (q.length && performance.now() - t < 7) cook(q.shift());
-      if (q.length) setTimeout(go, 24);
+    for (let v = 0; v < 14; v++) {
+      for (const id in FX) if (v < FX[id][0]) q.push(id);
+      if (!v) for (const [kind, a, b] of STRINGS) for (let m = a; m <= b; m += 2) q.push([kind, m]);
+    }
+    helper(q);
+  }
+  // notas que llega a pedir la música; si alguna faltase, se hace al momento
+  const STRINGS = [
+      ['guit', 44, 90],
+      ['clave', 66, 98],
+    ],
+    ME = typeof document === 'undefined' ? '' : document.currentScript?.src;
+  function helper(q) {
+    const mine = bank;
+    // sin segundo hilo, poco a poco en este para no dar tirones. Lo que ya esté hecho no se repite
+    const alone = () => {
+      const left = q.filter((id) => !Array.isArray(id)),
+        go = () => {
+          const t = performance.now();
+          while (left.length && performance.now() - t < 7) cook(left.shift());
+          if (left.length) setTimeout(go, 24);
+        };
+      setTimeout(go, 60);
     };
-    setTimeout(go, 60);
+    let w;
+    try {
+      w = new Worker(ME);
+    } catch {
+      return alone();
+    }
+    w.onerror = (e) => {
+      e.preventDefault();
+      w.terminate();
+      alone();
+    };
+    w.onmessage = ({ data: [id, two] }) => {
+      if (!id) return w.terminate();
+      if (bank !== mine) return;
+      if (Array.isArray(id)) return void (pluck[id.join('')] ??= wrap(two));
+      const k = (bank[id] ??= []);
+      if (k.length < FX[id][0]) k.push(wrap(two));
+    };
+    w.postMessage([SR, q]);
+  }
+  // esto corre en el otro hilo: las mismas cuentas, y cada sonido vuelve en cuanto está listo, sin copiarlo
+  function work([rate, q], post) {
+    SR = rate;
+    for (const id of q) {
+      const two = Array.isArray(id) ? wide(string(id[1], id[0])) : take(id);
+      post([id, two], [two[0].buffer, two[1].buffer]);
+    }
+    post([0]);
   }
   function apply() {
     if (!ac) return;
@@ -1817,5 +1863,8 @@ const SND = (() => {
       return [b.getChannelData(0), b.getChannelData(1)];
     },
     ids: () => Object.keys(FX),
+    work,
   };
 })();
+// este mismo archivo, abierto como segundo hilo, solo cocina
+if (typeof document === 'undefined') onmessage = (e) => SND.work(e.data, postMessage);
